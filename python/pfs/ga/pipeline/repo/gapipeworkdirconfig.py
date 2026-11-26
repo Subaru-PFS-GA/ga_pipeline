@@ -12,10 +12,10 @@ from ..gapipe.config import GAPipelineConfig
 # These file naming conventions are specific for the GAPipeline
 
 def load_GAPipelineConfig(identity, filename, dir):
-    return GAPipelineConfig.from_file(path=os.path.join(dir, filename))
+    return GAPipelineConfig.from_file(path=filename)
 
 def save_GAPipelineConfig(data, identity, filename, dir):
-    data.save(os.path.join(dir, filename))
+    data.save(filename)
 
 GAPipeWorkdirConfig = SimpleNamespace(
     variables = {
