@@ -193,6 +193,9 @@ class ChemFitStep(PipelineStep, CoaddStepMixin):
         ivar = {}
         for arm in context.state.chemfit_arms:
             # Coadds have a single spectrum only for each arm
+
+            # Create a new spectrum object that's going to be returned by the pipeline step
+            # Make sure nothing is inherited from tempfit
             s = context.state.coadd_results.coadd_spectra[arm][0].copy()
             z = Physics.vel_to_z(context.state.tempfit_results.rv_fit)
             
@@ -228,10 +231,6 @@ class ChemFitStep(PipelineStep, CoaddStepMixin):
             else:
                 flux[arm] = np.where(mask, s.flux, np.nan)
                 ivar[arm] = 1.0 / np.where(mask, s.flux_err, np.nan) ** 2 if s.flux_err is not None else None
-
-            # Create a new spectrum object that's going to be returned by the pipeline step
-            # Make sure nothing is inherited from tempfit
-            s.copy()
 
             s.flux_model = None
             s.line_model = None
@@ -521,6 +520,9 @@ class ChemFitStep(PipelineStep, CoaddStepMixin):
         # Convert pfsspec spectra to chemfit format
         chemfit_spectra, wl, flux, ivar = self.__convert_spectra(context)
 
+        if context.trace is not None:
+            context.trace.on_chemfit_start(chemfit_spectra)
+
         # Convert the best-fit TempFit parameters to ChemFit parameters
         gridfit_params = self.__convert_tempfit_params(context)
 
@@ -608,6 +610,9 @@ class ChemFitStep(PipelineStep, CoaddStepMixin):
 
         # Extract results
         context.state.chemfit_results = self.__extract_results(context, localfit, chemfit_spectra, gridfit_results, localfit_results)
+
+        if context.trace is not None:
+            context.trace.on_chemfit_finish(chemfit_spectra)
 
         return PipelineStepResults(success=True, skip_remaining=False, skip_substeps=False)
 

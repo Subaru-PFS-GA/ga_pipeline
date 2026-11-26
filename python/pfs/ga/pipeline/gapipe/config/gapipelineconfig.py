@@ -169,22 +169,22 @@ class GAPipelineConfig(RepoConfig):
             'plot_tempfit_spec': {
                 # Default plots of TempFit results
                 'pfsGA-tempfit-best-full-{id}': dict(
-                    plot_flux=True, plot_model=True,
+                    plot_flux=True, plot_flux_model=True,
                     normalize_cont=True),
                 'pfsGA-tempfit-residuals-{id}': dict(
-                    plot_flux=False, plot_model=False,
-                    plot_residual=True,
+                    plot_flux=False, plot_flux_model=False,
+                    plot_flux_residual=True,
                     normalize_cont=True),
             },
             'plot_coadd': None,
             'plot_coadd_spec': {
                 # Default plots of Coadd results
                 'pfsGA-coadd-best-full-{id}': dict(
-                    plot_flux=True, plot_model=True,
+                    plot_flux=True, plot_flux_model=True,
                     normalize_cont=True),
                 'pfsGA-coadd-residuals-{id}': dict(
-                    plot_flux=False, plot_model=False,
-                    plot_residual=True,
+                    plot_flux=False, plot_flux_model=False,
+                    plot_flux_residual=True,
                     normalize_cont=True),
             },
             **self.trace_args
