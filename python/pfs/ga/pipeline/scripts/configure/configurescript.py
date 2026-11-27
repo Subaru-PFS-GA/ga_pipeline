@@ -171,7 +171,8 @@ class ConfigureScript(PipelineScript, Progress):
             # Look up the stellar parameters in the params file and configure template fitting
             self.__configure_tempfit(objid, pipeline_config, pfs_configs, obs_params, stellar_params, target_list)
 
-            # TODO: add further steps
+            # Configure chemfit
+            self.__configure_chemfit(objid, pipeline_config, pfs_configs)
 
             yield objid, pipeline_config, filename
 
@@ -563,6 +564,21 @@ class ConfigureScript(PipelineScript, Progress):
 
             if dist is not None and dist_args is not None:
                 pipeline_config.tempfit.tempfit_args[k_dist] = [dist] + dist_args
+
+    def __configure_chemfit(self, objid, pipeline_config, pfs_configs):
+        """
+        Configure the chemical fitting parameters for a single object.
+        `pfs_configs` contains the PfsConfig objects for the relevant visits.
+        """
+
+        pass
+
+        # Reset scratch directory settings, these will be set up by the pipeline
+        # pipeline_config.chemfit.settings['scratch'] = None
+        # pipeline_config.chemfit.settings['clean_scratch'] = True
+        # pipeline_config.chemfit.settings['conserve_memory'] = True
+        # pipeline_config.chemfit.settings['max_model_cache'] = True
+        # pipeline_config.chemfit.settings['compute_new_structure'] = True
     
     def __save_pipeline_config(self, objid, pipeline_config, filename):
         """
