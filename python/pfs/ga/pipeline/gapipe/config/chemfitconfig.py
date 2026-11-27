@@ -78,6 +78,15 @@ class ChemfitConfig(Config):
         if chemfit is not None:
             script_dir = os.path.abspath(os.path.join(os.path.dirname(chemfit.__file__), '../..'))
             self.settings = load_settings(script_dir, 'default', 'gridfit', 'localfit', 'PFS')
+
+            # Reset some settings that the pipeline will configure by itself or will be
+            # overriden by the custom configuration anyway
+
+            # Reset scratch directory
+            self.settings['scratch'] = None
+
+            # Reset arm configurations
+            self.settings['arms'] = {}
         else:
             self.settings = {}
 

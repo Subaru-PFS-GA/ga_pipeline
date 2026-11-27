@@ -96,8 +96,12 @@ class ValidateStep(PipelineStep):
                 and context.config.chemfit.settings['grid_filename'] is not None \
                 and not os.path.isfile(context.config.chemfit.settings['grid_filename']):
                 raise FileNotFoundError(f'ChemFit model grid `{context.config.chemfit.settings["grid_filename"]}` not found.')
-            
-            if 'scratch' in context.config.chemfit.settings and not os.path.isdir(context.config.chemfit.settings['scratch']):
+
+            # If a scratch directory is configured, make sure it exists.
+            if 'scratch' in context.config.chemfit.settings and \
+                context.config.chemfit.settings['scratch'] is not None and \
+                not os.path.isdir(context.config.chemfit.settings['scratch']):
+
                 raise FileNotFoundError(f'ChemFit scratch directory `{context.config.chemfit.settings["scratch"]}` not found.')
 
     def __validate_input_data_products(self, context):

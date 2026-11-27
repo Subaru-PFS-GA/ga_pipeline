@@ -553,6 +553,12 @@ class ChemFitStep(PipelineStep, CoaddStepMixin):
         # localfit.settings['cont_pix']
         # localfit.settings['spline_order']
 
+        # Override chemfit scratch location to use work directory
+        if localfit.settings['scratch'] is None:
+            # Set the scratch directory to the work directory.
+            dir = context.pipeline.get_product_workdir()
+            localfit.settings['scratch'] = os.path.join(dir, 'chemfit_scratch')
+
         # Create the LocalGrid object that runs ATLAS on the fly
         # TODO: pass in the model grid wrapper to reuse the pfsspec interpolator
         #       instead of ChemFit's
