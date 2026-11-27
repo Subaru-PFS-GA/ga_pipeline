@@ -5,6 +5,7 @@ from ...setup_logger import logger
 
 import pfs.datamodel
 from pfs.datamodel import *
+from pfs.ga.pfsspec.core.obsmod.psf import GaussPsf, PcaPsf
 from pfs.ga.pfsspec.core.obsmod.stacking import SpectrumStacker, SpectrumStackerTrace
 from pfs.ga.pfsspec.survey.pfs import PfsStellarSpectrum
 from pfs.ga.pfsspec.survey.pfs.utils import *
@@ -20,7 +21,7 @@ except ImportError as e:
 from pfs.ga.pfsspec.stellar import StellarSpectrum
 from pfs.ga.pfsspec.core import Physics
 from .coaddstepmixin import CoaddStepMixin
-from ...chemfit import ChemFitResults
+from ...chemfit import ChemFitResults, LocalFitWrapper
 from ...common import Pipeline, PipelineError, PipelineStep, PipelineStepResults
 from ..config import GAPipelineConfig
 
@@ -77,10 +78,28 @@ class ChemFitStep(PipelineStep, CoaddStepMixin):
                 logger.warning(message)
             else:
                 context.state.chemfit_arms.add(arm)
+
+        # Re-load the point spread function model, it will have to match the localgrid templates
+        context.state.chemfit_psf = self.__chemfit_load_psf(context, context.state.chemfit_arms)
                 
         logger.info(f'Using arms for ChemFit: {sorted(context.state.chemfit_arms)}')
 
         return PipelineStepResults(success=True, skip_remaining=False, skip_substeps=False)
+
+    def __chemfit_load_psf(self, context, arms):
+        # Right now load a PSF file generate by the ETC        
+        # TODO: Modify this to use PSF from 2D pipeline instead of ETC
+        
+        gauss_psf = {}
+        for arm in arms:
+            if isinstance(context.config.tempfit.psf_path, dict):
+                fn = context.config.tempfit.psf_path[arm].format(arm=arm)
+            else:
+                fn = context.config.tempfit.psf_path.format(arm=arm)
+            gauss_psf[arm] = GaussPsf()
+            gauss_psf[arm].load(fn)
+
+        return gauss_psf
 
     def __update_wave_mask(self, context, rv):
         # Update the masks to match the best guess RV
@@ -462,8 +481,6 @@ class ChemFitStep(PipelineStep, CoaddStepMixin):
         # this time apply the chemfit mask and keep RV fixed. This is the
         # substitute of chemfit.gridfit
 
-        # TODO: merge this with Jacobian calculation
-
         # TODO: do we want to use the fluxes in this fit? We keep T_eff fixed anyway
 
         coadd_spectra = context.state.coadd_results.coadd_spectra
@@ -536,8 +553,13 @@ class ChemFitStep(PipelineStep, CoaddStepMixin):
             gridfit_params
         )
         
-        # Initialize a localfit object using the settings from the gapipe config
-        localfit = LocalFit()
+        # Initialize a localfit object using the settings from the gapipe config        
+        # localfit = LocalFit()
+        localfit = LocalFitWrapper(
+            tempfit, tempfit_state,
+            chemfit_spectra,
+            model_resolution=None,
+            gauss_psf=context.state.chemfit_psf)
         localfit.settings = context.config.chemfit.settings
 
         # Remove unused arms from settings
@@ -569,19 +591,19 @@ class ChemFitStep(PipelineStep, CoaddStepMixin):
         # TODO: remove this after debugging
         # Override element list to speed up the test.
         # Keep all settings derived from the element list in sync.
-        elements = ['Mg', 'Ca']
-        localfit.settings['virtual_dof'] = {
-            elem: localfit.settings['virtual_dof'][elem]
-            for elem in elements
-        }
-        localfit.settings['elements'] = {
-            elem: localfit.settings['elements'][elem]
-            for elem in elements
-        }
-        localfit.settings['default_initial'] = {
-            elem: localfit.settings['default_initial'][elem]
-            for elem in elements
-        }
+        # elements = ['Mg', 'Ca']
+        # localfit.settings['virtual_dof'] = {
+        #     elem: localfit.settings['virtual_dof'][elem]
+        #     for elem in elements
+        # }
+        # localfit.settings['elements'] = {
+        #     elem: localfit.settings['elements'][elem]
+        #     for elem in elements
+        # }
+        # localfit.settings['default_initial'] = {
+        #     elem: localfit.settings['default_initial'][elem]
+        #     for elem in elements
+        # }
 
         # Override the list of atmospheric parameters that are allowed to vary
         # during ChemFit.

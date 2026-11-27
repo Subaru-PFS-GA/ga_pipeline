@@ -68,10 +68,11 @@ class TempFitStep(PipelineStep):
 
         # TODO: this will change once we get real PSFs from the 2DRP
         # TODO: add trace hook to plot the PSFs
-        context.state.tempfit_psfs = self.__tempfit_load_psf(
+        context.state.tempfit_gauss_psf, context.state.tempfit_pca_psf = self.__tempfit_load_psf(
             context,
             context.state.tempfit_arms,
             context.state.tempfit_grids)
+        context.state.tempfit_psfs = context.state.tempfit_pca_psf
 
         # Load the filter curves to fit broadband fluxes
         context.state.tempfit_synthmag_filters, context.state.tempfit_synthmag_grids = self.__tempfit_load_filters(context)
@@ -312,14 +313,15 @@ class TempFitStep(PipelineStep):
         # Right now load a PSF file generate by the ETC        
         # TODO: Modify this to use PSF from 2D pipeline instead of ETC
         
-        psfs = {}
+        gauss_psf = {}
+        pca_psf = {}
         for arm in arms:
             if isinstance(context.config.tempfit.psf_path, dict):
                 fn = context.config.tempfit.psf_path[arm].format(arm=arm)
             else:
                 fn = context.config.tempfit.psf_path.format(arm=arm)
-            gauss_psf = GaussPsf()
-            gauss_psf.load(fn)
+            gauss_psf[arm] = GaussPsf()
+            gauss_psf[arm].load(fn)
 
             if grids is not None:
                 wave = grids[arm].wave
@@ -333,17 +335,16 @@ class TempFitStep(PipelineStep):
                 context.config.tempfit.model_grid_resolution[arm] is not None:
 
                 R = context.config.tempfit.model_grid_resolution[arm]
-                gauss_psf.apply_template_resolution(R)
+                gauss_psf[arm].apply_template_resolution(R)
 
                 logger.info(f'Assuming a template resolution of `{R}` for arm `{arm}`.')
 
-            s = gauss_psf.get_optimal_size(wave)
+            s = gauss_psf[arm].get_optimal_size(wave)
             logger.info(f'Optimal kernel size for PSF in arm `{arm}` is {s}.')
 
-            pca_psf = PcaPsf.from_psf(gauss_psf, wave, size=s, truncate=5)
-            psfs[arm] = pca_psf
+            pca_psf[arm] = PcaPsf.from_psf(gauss_psf[arm], wave, size=s, truncate=5)
 
-        return psfs
+        return gauss_psf, pca_psf
 
     def __tempfit_load_filters(self, context):
 
