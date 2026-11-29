@@ -3,7 +3,6 @@ from typing import Dict, List, Union, Optional
 from pfs.ga.common.config import Config
 from pfs.ga.pipeline.gapipe.config.vcorrconfig import VCorrConfig
 
-from .photometryconfig import PhotometryConfig
 from .vcorrconfig import VCorrConfig
 
 class TempFitConfig(Config):
@@ -28,8 +27,6 @@ class TempFitConfig(Config):
         Preload the model grid into memory. Requires large memory.
     psf_path: str
         Path to the line spread function files. Use {arm} for wildcard.
-    photometry: dict
-        Dictionary of photometry configurations for each band.
     fit_photometry: bool
         Fit the photometry in addition to the spectra.
     filter_cutoff: float
@@ -48,7 +45,6 @@ class TempFitConfig(Config):
 
     def __init__(
             self,
-            photometry: Dict[str, PhotometryConfig] = None,
             vcorr: VCorrConfig = VCorrConfig(),
         ):
 
@@ -81,9 +77,6 @@ class TempFitConfig(Config):
 
         # Line spread function path, use {arm} for wildcard
         self.psf_path = None
-        
-        # Observed magnitudes to use in fluxed template fitting
-        self.photometry = photometry
         
         # Fit photometry in addition to spectra
         self.fit_photometry = True

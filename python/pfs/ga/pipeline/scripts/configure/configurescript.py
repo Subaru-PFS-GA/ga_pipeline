@@ -168,6 +168,9 @@ class ConfigureScript(PipelineScript, Progress):
             pipeline_config, filename = self.__create_pipeline_config(objid, target.identity)
             pipeline_config.target = target
 
+            # Look up available broadband fluxes
+            self.__configure_photometry(objid, pipeline_config, pfs_configs, obs_params, stellar_params, target_list)
+
             # Look up the stellar parameters in the params file and configure template fitting
             self.__configure_tempfit(objid, pipeline_config, pfs_configs, obs_params, stellar_params, target_list)
 
@@ -356,45 +359,32 @@ class ConfigureScript(PipelineScript, Progress):
 
         return config, filename
 
-    def __configure_tempfit(self, objid, pipeline_config, pfs_configs, obs_params, stellar_params, target_list):
-        
-        # Update temp fit configuration based on the obs parameters
-        self.__configure_tempfit_obs_params(objid, pipeline_config, pfs_configs, obs_params)
+    def __configure_photometry(self, objid, pipeline_config, pfs_configs, obs_params, stellar_params, target_list):
 
         # Update magnitudes and fluxes from the pfsConfig files
-        self.__configure_tempfit_magnitudes_pfs_config(objid, pipeline_config, pfs_configs)
+        self.__configure_photometry_pfs_config(objid, pipeline_config, pfs_configs)
 
         # Update magnitudes and fluxes from the target list files
         if target_list is not None:
-            self.__configure_tempfit_magnitudes_target_list(objid, pipeline_config, pfs_configs, target_list)
+            self.__configure_photometry_target_list(objid, pipeline_config, pfs_configs, target_list)
 
         if stellar_params is None:
             pass
         elif objid not in stellar_params.index:
             logger.warning(f'Stellar parameters for object 0x{objid:x} not found, skipping configuring priors.')
         else:
-            self.__configure_tempfit_magnitudes_stellar_params(objid, pipeline_config, stellar_params)
-            self.__configure_tempfit_stellar_param_priors(objid, pipeline_config, pfs_configs, stellar_params)
+            self.__configure_photometry_stellar_params(objid, pipeline_config, stellar_params)
 
         # Only keep photometry that is available in pfsConfig, obs_params or target_list
         photometry = {}
-        for k, v in pipeline_config.tempfit.photometry.items():
-            if v.flux is not None:
-                photometry[k] = v
+        if pipeline_config.photometry is not None:
+            for k, v in pipeline_config.photometry.items():
+                if v.flux is not None:
+                    photometry[k] = v
 
-        pipeline_config.tempfit.photometry = photometry
+        pipeline_config.photometry = photometry
 
-        # If only a single flux is available, disable fitting it
-        # this will also force skipping the T_eff guess step as well
-        if len(pipeline_config.tempfit.photometry) < 2:
-            if pipeline_config.tempfit.fit_photometry:
-                logger.warning(f'Only {len(pipeline_config.tempfit.photometry)} photometric fluxes available for object 0x{objid:x}, disabling fitting photometry.')
-            pipeline_config.tempfit.fit_photometry = False
-            
-    def __configure_tempfit_obs_params(self, objid, pipeline_config, pfs_configs, obs_params):
-        pass
-
-    def __configure_tempfit_magnitudes_pfs_config(self, objid, pipeline_config, pfs_configs):
+    def __configure_photometry_pfs_config(self, objid, pipeline_config, pfs_configs):
         # Look up fluxes in the pfs_config file and set the photometric fluxes
         # to constrain template fitting
         # The configuration template has a list of magnitudes that can be used. Match these
@@ -406,12 +396,12 @@ class ConfigureScript(PipelineScript, Progress):
 
         # Check if any magnitudes with filter curves are defined in the config template
         # and if so, try to match them to the filters available in pfsConfig
-        if pipeline_config.tempfit.photometry is not None:
+        if pipeline_config.photometry is not None:
             for filter_index, filter_name in enumerate(pfs_config.filterNames[idx]):
                 if filter_name is not None and filter_name != 'none' and filter_name != 'nan':
                     # Try to match the filter name to something in the configuration
                     filter_found = False
-                    for fn, mag in pipeline_config.tempfit.photometry.items():
+                    for fn, mag in pipeline_config.photometry.items():
                         if mag.filter_name is None or isinstance(mag.filter_name, (list, tuple)) and len(mag.filter_name) == 0:
                             # If the filter name is not set, match on the key
                             if fn == filter_name:
@@ -456,7 +446,7 @@ class ConfigureScript(PipelineScript, Progress):
 
         # TODO: verify if magnitudes are consistent because some fluxes in PfsConfig are wrong
 
-    def __configure_tempfit_magnitudes_target_list(self, objid, pipeline_config, pfs_configs, target_list):
+    def __configure_photometry_target_list(self, objid, pipeline_config, pfs_configs, target_list):
         # Look up fluxes in the target list files and set the photometric fluxes to constrain template fitting
         # The configuration template has a list of magnitudes that can be used. Match these
         # to the fluxes available in the template list, set the values and the errors.
@@ -496,16 +486,38 @@ class ConfigureScript(PipelineScript, Progress):
         #       it's not straighforward to match the filter names, so for now we just look for
         #       fluxes in the target list.
 
-        if pipeline_config.tempfit.photometry is not None:
-            for filter, config, flux, flux_err in self._enumerate_target_list_fluxes(pipeline_config.tempfit.photometry, target_list, idx):
+        if pipeline_config.photometry is not None:
+            for filter, config, flux, flux_err in self._enumerate_target_list_fluxes(pipeline_config.photometry, target_list, idx):
                 # Set the config values based on the target list values
                 # These will override the pfsConfig values
                 config.flux = flux
                 config.flux_error = flux_err
 
-    def __configure_tempfit_magnitudes_stellar_params(self, objid, pipeline_config, stellar_params):
+    def __configure_photometry_stellar_params(self, objid, pipeline_config, stellar_params):
         # TODO: when a stellar_params file is provided, look up magnitudes from there as
         #       well and override magnitude taken from pfsConfig
+        pass
+
+    def __configure_tempfit(self, objid, pipeline_config, pfs_configs, obs_params, stellar_params, target_list):
+        
+        # Update temp fit configuration based on the obs parameters
+        self.__configure_tempfit_obs_params(objid, pipeline_config, pfs_configs, obs_params)
+
+        if stellar_params is None:
+            pass
+        elif objid not in stellar_params.index:
+            logger.warning(f'Stellar parameters for object 0x{objid:x} not found, skipping configuring priors.')
+        else:
+            self.__configure_tempfit_stellar_param_priors(objid, pipeline_config, pfs_configs, stellar_params)
+
+        # If only a single flux is available, disable fitting it
+        # this will also force skipping the T_eff guess step as well
+        if len(pipeline_config.photometry) < 2:
+            if pipeline_config.tempfit.fit_photometry:
+                logger.warning(f'Only {len(pipeline_config.photometry)} photometric fluxes available for object 0x{objid:x}, disabling fitting photometry.')
+            pipeline_config.tempfit.fit_photometry = False
+            
+    def __configure_tempfit_obs_params(self, objid, pipeline_config, pfs_configs, obs_params):
         pass
 
     def __configure_tempfit_stellar_param_priors(self, objid, pipeline_config, pfs_configs, stellar_params):

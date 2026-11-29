@@ -1,7 +1,9 @@
+from typing import Dict, List, Union, Optional
 from types import SimpleNamespace
 
 from .repoconfig import RepoConfig
 from .gatargetconfig import GATargetConfig
+from .photometryconfig import PhotometryConfig
 from .tempfitconfig import TempFitConfig
 from .chemfitconfig import ChemfitConfig
 from .coaddconfig import CoaddConfig
@@ -9,10 +11,24 @@ from .coaddconfig import CoaddConfig
 class GAPipelineConfig(RepoConfig):
     """
     Galactic Archeology Spectrum Processing Pipeline configuration.
+
+    Parameters:
+    -----------
+    target: GATargetConfig
+        Galactic Archeology target object configuration.
+    photometry: dict
+        Dictionary of photometry configurations for each band.
+    tempfit: TempFitConfig
+        Template fitting configuration.
+    coadd: CoaddConfig
+        Coaddition configuration.
+    chemfit: ChemfitConfig
+        Chemical abundance fitting configuration.
     """
 
     def __init__(self,
                  target: GATargetConfig = GATargetConfig(),
+                 photometry: Dict[str, PhotometryConfig] = None,
                  tempfit: TempFitConfig = TempFitConfig(),
                  coadd: CoaddConfig = CoaddConfig(),
                  chemfit: ChemfitConfig = ChemfitConfig()):
@@ -21,6 +37,9 @@ class GAPipelineConfig(RepoConfig):
 
         # GA target object configuration
         self.target = target
+
+        # Observed magnitudes to use in fluxed template fitting
+        self.photometry = photometry
         
         # These values ignore the overlap between arms when the R arm is used
         # TODO: convert these into ArmConfig classes?

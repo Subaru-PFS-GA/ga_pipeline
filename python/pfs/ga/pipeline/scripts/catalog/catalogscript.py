@@ -634,13 +634,13 @@ class CatalogScript(PipelineScript, Progress):
 
             # Look up the broad-band magnitudes in the original target lists
             magnitudes = self._find_magnitudes_in_target_list(
-                self.config.tempfit.photometry,
+                self.config.photometry,
                 target_lists,
                 primary_target_idx)
 
             for sidx in secondary_target_idx:
                 magnitudes = self._find_magnitudes_in_target_list(
-                    self.config.tempfit.photometry,
+                    self.config.photometry,
                     target_lists,
                     sidx,
                     magnitudes=magnitudes,

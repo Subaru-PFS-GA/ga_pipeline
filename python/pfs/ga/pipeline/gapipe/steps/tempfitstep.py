@@ -249,13 +249,13 @@ class TempFitStep(PipelineStep):
         fluxes = defaultdict(dict)
 
         # Skip is no photometry is configured
-        if context.config.tempfit.photometry is None:
+        if context.config.photometry is None:
             return fluxes
 
         # Group the filters by priority and find the smallest priority value where at
         # least two fluxes are available.
         filters_by_priority = defaultdict(dict)
-        for filter, photometry in context.config.tempfit.photometry.items():
+        for filter, photometry in context.config.photometry.items():
             if photometry.flux is not None and photometry.flux_error is not None:
                 filters_by_priority[photometry.priority][filter] = photometry
 
@@ -349,8 +349,8 @@ class TempFitStep(PipelineStep):
     def __tempfit_load_filters(self, context):
 
         filters = defaultdict(dict)
-        if context.config.tempfit.photometry is not None:
-            for band, photometry in context.config.tempfit.photometry.items():
+        if context.config.photometry is not None:
+            for band, photometry in context.config.photometry.items():
                 if photometry.filter_path is not None:
                     fn = os.path.expandvars(photometry.filter_path)
                     if not os.path.isfile(fn):
