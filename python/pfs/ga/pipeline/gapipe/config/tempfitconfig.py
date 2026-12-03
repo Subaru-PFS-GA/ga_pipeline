@@ -1,9 +1,8 @@
-from typing import Dict, List
+from typing import Dict, List, Union, Optional
 
 from pfs.ga.common.config import Config
 from pfs.ga.pipeline.gapipe.config.vcorrconfig import VCorrConfig
 
-from .photometryconfig import PhotometryConfig
 from .vcorrconfig import VCorrConfig
 
 class TempFitConfig(Config):
@@ -28,8 +27,6 @@ class TempFitConfig(Config):
         Preload the model grid into memory. Requires large memory.
     psf_path: str
         Path to the line spread function files. Use {arm} for wildcard.
-    photometry: dict
-        Dictionary of photometry configurations for each band.
     fit_photometry: bool
         Fit the photometry in addition to the spectra.
     filter_cutoff: float
@@ -48,42 +45,38 @@ class TempFitConfig(Config):
 
     def __init__(
             self,
-            photometry: Dict[str, PhotometryConfig] = None,
             vcorr: VCorrConfig = VCorrConfig(),
         ):
 
-        # TempFIT global parameters
+        # TempFit global parameters
         
         # List of arms to attempt to fit
         self.fit_arms = [ 'b', 'm', 'n' ]
 
         # Require all arms to run fit
-        self.require_all_arms = True              
+        self.require_all_arms = True
         
         # Map log likelihood over the model grid, expensive but useful for debugging
         self.map_log_L = False
 
         # Template grid path, str or dict, use {arm} for wildcard
-        self.model_grid_path = None               
+        self.model_grid_path = None
         
         # Model grid resolution, float or dict, use {arm} for wildcard
         self.model_grid_resolution = None
 
         # Extra arguments to model grid, such as parameter limits
-        self.model_grid_args = None               
+        self.model_grid_args = None
         
         # Memory map model grid files (only on supported file systems)
         # Only works with uncompressed HDF5 files, falls back to lazy-loading if mmap fails
-        self.model_grid_mmap = True               
+        self.model_grid_mmap = True
         
         # Preload model grids into memory (requires large memory, not worth it)
         self.model_grid_preload = False
 
         # Line spread function path, use {arm} for wildcard
         self.psf_path = None
-        
-        # Observed magnitudes to use in fluxed template fitting
-        self.photometry = photometry
         
         # Fit photometry in addition to spectra
         self.fit_photometry = True
@@ -119,8 +112,14 @@ class TempFitConfig(Config):
         self.correction_model = None
         self.correction_model_args = {}
 
-        self.wave_include = None
-        self.wave_exclude = None
+        # Wavelength inclusion/exclusion for fitting
+        # wave_include and wave_exclude support flexible specifications for rest-frame and observed-frame fitting:
+        #   - None: Use all wavelengths (default)
+        #   - List of lists: [[wmin, wmax], ...] - Single set of wavelength ranges (applied to observed frame)
+        #   - Dict with 'rest' and 'obs' keys: {'rest': [[wmin, wmax], ...], 'obs': [[wmin, wmax], ...]}
+        #     Rest-frame wavelengths will be converted to observed-frame based on radial velocity
+        self.wave_include: Optional[Union[List[List[float]], Dict[str, List[List[float]]]]] = None
+        self.wave_exclude: Optional[Union[List[List[float]], Dict[str, List[List[float]]]]] = None
 
         # Velocity correction configuration
         self.vcorr = vcorr

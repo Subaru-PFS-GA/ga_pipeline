@@ -15,6 +15,8 @@
 # TODO: update git repos when re-running installer
 # TODO: add --quiet switch to suppress conda progress
 
+# TODO: create tmp directory used as scratch for chemfit
+
 # Defaults
 GAPIPE_DEBUG=0                                  # 1 for debugging
 GAPIPE_UPGRADE=0                                # 1 for upgrading an existing installation
@@ -35,6 +37,10 @@ LSST_CONDA_ENV_FILE="lsst.yaml"                 # Conda environment file to inst
 LSST_PIP_REQ_FILE='lsst_requirements.txt'       # Pip requirements file for additional dependencies to install in the LSST conda environment
 PFS_PIPE2D_VERSION="w.2026.14"                  # PFS PIPE2D version to install, if GAPIPE_LSST is set to 1
 PFS_EUPS_PKGROOT="https://hscpfs.mtk.nao.ac.jp/pfs-drp-2d/Linux64"
+
+# BasicATLAS build environment setup
+ATLAS_BUILD_ENV="atlas-build"
+ATLAS_BUILD_ENV_FILE="atlas-build.yaml"
 
 # Observation data locations
 # Set these variables before running the installer. This will be the default
@@ -62,12 +68,14 @@ DATAMODEL_GITHUB="Subaru-PFS/datamodel"
 DATAMODEL_GIT_TAG="tickets/DAMD-162"
 GACOMMON_GITHUB="Subaru-PFS-GA/ga_common"
 GACOMMON_GIT_TAG="$GAPIPE_TAG"
-PFSSPEC_GITHUB="Subaru-PFS-GA/ga_pfsspec_all"
+PFSSPEC_GITHUB="Subaru-PFS-GA/ga_pfsspec"
 PFSSPEC_GIT_TAG="$GAPIPE_TAG"
 GAPIPE_GITHUB="Subaru-PFS-GA/ga_pipeline"
 GAPIPE_GIT_TAG="$GAPIPE_TAG"
+BASICATLAS_GITHUB="Subaru-PFS-GA/BasicATLAS"
+BASICATLAS_GIT_TAG="master"
 CHEMFIT_GITHUB="Subaru-PFS-GA/ga_chemfit"
-CHEMFIT_GIT_TAG="$GAPIPE_TAG"
+CHEMFIT_GIT_TAG="u/dobos/classes"
 
 function print_header() {
     echo "=================================================="
@@ -296,9 +304,9 @@ function run_cmd() {
     set -e
 
     # Log and error message if the status in non-zero
-    # if [[ $status -ne 0 ]]; then
-    #     log_error "Command failed with exit status $status: ${cmd}"
-    # fi
+    if [[ $status -ne 0 ]]; then
+        log_error "Command returned with non-zero status $status"
+    fi
 
     return $status
 }
@@ -503,7 +511,9 @@ function is_conda_env() {
     # Check if the conda environment exists
     # Assume that conda is already activated
 
-    log_info "Checking if conda environment ${GAPIPE_CONDA_ENV} exists."
+    env_name="$1"
+
+    log_info "Checking if conda environment ${env_name} exists."
     conda_dir=$(get_conda_dir)
 
     # TODO: is this correct?
@@ -512,16 +522,18 @@ function is_conda_env() {
     conda_envs=$(conda env list | \
                  grep -v '^#' | \
                  awk '{print($1)}' | \
-                 grep -E "^${GAPIPE_CONDA_ENV}$")
+                 grep -E "^${env_name}$")
 
     if [[ -n "${conda_envs}" ]]; then
+        log_debug "Conda environment ${env_name} exists."
         return 0
     else
+        log_debug "Conda environment ${env_name} does not exist."
         return 1
     fi
 }
 
-function install_conda_env() {
+function create_conda_env() {
     # Install the conda environment from a yaml file
     # Assume that conda is already activated
 
@@ -546,6 +558,23 @@ function update_conda_env() {
     run_cmd \
         "conda env update --quiet --name \""${env_name}"\" --file \""${env_file}"\"" \
         "conda_update_${env_name}.log"
+}
+
+function activate_conda_env() {
+    # Activate a conda environment
+
+    conda_dir="$1"
+    conda_env="$2"
+
+    log_info "Activating conda environment ${conda_env}."
+    run_cmd "source \"${conda_dir}/bin/activate\" \"${conda_env}\""
+}
+
+function deactivate_conda_env() {
+    # Deactivate the current conda environment
+
+    log_info "Deactivating current conda environment."
+    run_cmd "conda deactivate"
 }
 
 function install_pip_requirements() {
@@ -799,7 +828,7 @@ export PYTHONPATH=""
 export PFSSPEC_LSST="${GAPIPE_LSST}"
 export PFSSPEC_CONDAPATH="${conda_dir}"
 export PFSSPEC_CONDAENV="${GAPIPE_CONDA_ENV}"
-export PFSSPEC_ROOT="${GAPIPE_ROOT}/src/ga_pfsspec_all"
+export PFSSPEC_ROOT="${GAPIPE_ROOT}/src/ga_pfsspec"
 export PFSSPEC_DATA="${GAPIPE_ROOT}/data/pfsspec"
 
 # Register the dependencies that are installed from source
@@ -809,16 +838,16 @@ EOF
 }
 
 function install_pfsspec_source() {
-    # Clone and check out the ga_pfsspec_all repository and generate
+    # Clone and check out the ga_pfsspec repository and generate
     # the environment configuration file to initilize PFSSPEC
     # Assume we are already in the src directory
 
     log_info "Installing and configuring pfsspec from source."
 
-    if [[ ! -d "ga_pfsspec_all" ]]; then
-        git_clone "${PFSSPEC_GITHUB}" ga_pfsspec_all 1
+    if [[ ! -d "ga_pfsspec" ]]; then
+        git_clone "${PFSSPEC_GITHUB}" ga_pfsspec 1
 
-        run_cmd "pushd ga_pfsspec_all > /dev/null"
+        run_cmd "pushd ga_pfsspec > /dev/null"
         git_checkout "${PFSSPEC_GIT_TAG}"
 
         # Generate the default pfsspec environment
@@ -837,10 +866,10 @@ function install_pfsspec_source() {
 
         run_cmd "popd > /dev/null"
         log_info "Finished installing pfsspec."
-    elif [[ -d "ga_pfsspec_all" && $GAPIPE_UPGRADE -eq 1 ]]; then
+    elif [[ -d "ga_pfsspec" && $GAPIPE_UPGRADE -eq 1 ]]; then
         log_info "pfsspec repository already exists, but --upgrade option is set. Proceeding with upgrade."
 
-        run_cmd "pushd ga_pfsspec_all > /dev/null"
+        run_cmd "pushd ga_pfsspec > /dev/null"
         git_checkout_or_update "${PFSSPEC_GIT_TAG}"
 
         # Check out each submodule to the HEAD of the current branch
@@ -854,6 +883,48 @@ function install_pfsspec_source() {
     fi
 }
 
+function install_basicatlas_source() {
+    # Install BasicATLAS from source
+    # Assume already in the src directory
+
+    log_info "Testing if build environment for BasicATLAS is set up."
+
+    if is_conda_env "${ATLAS_BUILD_ENV}"; then
+        :
+    else
+        create_conda_env ${ATLAS_BUILD_ENV} $(realpath $(join_path "$SCRIPT_DIR" "${ATLAS_BUILD_ENV_FILE}"))
+    fi
+
+    # Activate build environment
+    activate_conda_env "${GAPIPE_CONDA_DIR}" "${ATLAS_BUILD_ENV}"
+
+    # Clone or update the git repository
+    install_module_source "BasicATLAS" "${BASICATLAS_GITHUB}" "${BASICATLAS_GIT_TAG}"
+
+    # Patch and build the code
+    run_cmd "pushd BasicATLAS > /dev/null"
+
+    # The download script is expecting user input, simulate typing 'n' to skip downloading the full grid°
+    log_info "Download BasicATLAS data and source code."
+    run_cmd "source download.com <<< 'n'" "basicatlas_download.log"
+
+    # Download the restart files from google drive
+    if [[ ! -f "./restarts/light.h5" ]]; then
+        run_cmd "python \"${SCRIPT_DIR}/download_google_drive.py\" 1xBhLEdUBZTjtHHg110FVH6G-rYFaPHTk light.h5 ./restarts"
+    fi
+
+    # Build the fortran code
+    log_info "Patching and building BasicATLAS."
+    run_cmd "LD_LIBRARY_PATH=$CONDA_PREFIX/lib source compile.com" "basicatlas_compile.log"
+
+    # Verify BasicATLAS installation
+    run_cmd "python test.py" "basicatlas_test.log"
+
+    run_cmd "popd > /dev/null"
+
+    deactivate_conda_env
+}
+
 function install_chemfit_conda() {
     echo "Installing chemfit as a conda package is not implemented yet." >/dev/stderr
     exit -2
@@ -862,6 +933,25 @@ function install_chemfit_conda() {
 function install_chemfit_eups() {
     echo "Installing chemfit as an EUPS package is not implemented yet." >/dev/stderr
     exit -2
+}
+
+function install_chemfit_source() {
+    # Install ChemFit from source
+    # Assume already in the src directory
+
+    # Clone or update the git repository
+    install_module_source "ga_chemfit" "${CHEMFIT_GITHUB}" "${CHEMFIT_GIT_TAG}"
+
+    run_cmd "pushd ga_chemfit > /dev/null"
+
+    # Create local settings files
+    run_cmd "mkdir -p ./settings/local"
+    run_cmd "echo \"settings = dict(grid_filename=None)\"> ./settings/local/gridfit.py"
+    
+    run_cmd "mkdir -p ./settings/local"
+    run_cmd "echo \"settings = dict(scratch=None)\"> ./settings/local/localfit.py"
+
+    run_cmd "popd > /dev/null"
 }
 
 function install_gapipe_conda() {
@@ -942,7 +1032,7 @@ export BUTLER_COLLECTIONS="${BUTLER_COLLECTIONS}"
 
 # pfsspec library settings
 
-export PFSSPEC_ROOT="${GAPIPE_ROOT}/src/ga_pfsspec_all"
+export PFSSPEC_ROOT="${GAPIPE_ROOT}/src/ga_pfsspec"
 export PFSSPEC_DATA="${GAPIPE_ROOT}/data/pfsspec"
 
 # Define dependencies that are not installed as modules (conda or eups)
@@ -954,10 +1044,12 @@ export PFSSPEC_DATA="${GAPIPE_ROOT}/data/pfsspec"
 # * <rel_path_to_module> is the relative path to the module from the root of the source code,
 #   i.e. the path to be added to PYTHONPATH, typically 'python' or 'src/python'
 # Specify multiple modules separated by new lines.
-export GAPIPE_MODULES="datamodel:$GAPIPE_ROOT/src/datamodel:python
-ga_common:$GAPIPE_ROOT/src/ga_common:python
-ga_pfsspec:$GAPIPE_ROOT/src/ga_pfsspec_all:python
-gapipe:$GAPIPE_ROOT/src/ga_pipeline:python
+export GAPIPE_MODULES="datamodel:${GAPIPE_ROOT}/src/datamodel:python
+ga_common:${GAPIPE_ROOT}/src/ga_common:python
+ga_pfsspec:${GAPIPE_ROOT}/src/ga_pfsspec:python
+ga_chemfit:${GAPIPE_ROOT}/src/ga_chemfit:python
+BasicATLAS:${GAPIPE_ROOT}/src/BasicATLAS:.
+gapipe:${GAPIPE_ROOT}/src/ga_pipeline:python
 gapipe-test:${GAPIPE_ROOT}/src/ga_pipeline:tests"
 
 # Define the debug port for remote debugging with vscode.
@@ -991,7 +1083,7 @@ function install_gapipe_source() {
     elif [[ -d "ga_pipeline" && $GAPIPE_UPGRADE -eq 1 ]]; then
         log_info "gapipe repository already exists, but --upgrade option is set. Proceeding with upgrade."
 
-        run_cmd "pushd ga_pfsspec_all > /dev/null"
+        run_cmd "pushd ga_pfsspec > /dev/null"
         git_checkout_or_update "${PFSSPEC_GIT_TAG}"
 
         run_cmd "popd > /dev/null"
@@ -1133,6 +1225,10 @@ if [[ $GAPIPE_LSST -eq 1 ]]; then
     install_lsst_eups_packages "${LSST_VERSION}" \
         "cp_pipe ctrl_bps ctrl_bps_parsl display_ds9 display_matplotlib display_astrowidgets"
 
+    # Install additional PIPE2D dependencies
+    install_pfs_eups_packages "${PFS_PIPE2D_VERSION}" \
+        "afw"
+
     # Install PFS PIPE2D using EUPS
     install_pfs_eups_packages "${PFS_PIPE2D_VERSION}" \
         "pfs_pipe2d"
@@ -1141,7 +1237,7 @@ if [[ $GAPIPE_LSST -eq 1 ]]; then
 else
     # Install a standard conda environment
 
-    # Check if conda is installed and if not, donwload and execute installer silently
+    # Check if conda is installed and if not, download and execute installer silently
     conda_dir=$(get_conda_dir)
     if [[ -d "$conda_dir" && $GAPIPE_UPGRADE -eq 0 ]]; then
         log_info "Conda already installed, skipping task."
@@ -1158,23 +1254,22 @@ else
     run_cmd "source \"${conda_dir}/bin/activate\" base"
 
     # Check if the target environment exists
-    if [[ is_conda_env == 1 && $GAPIPE_UPGRADE -eq 0 ]]; then
+    if is_conda_env "${GAPIPE_CONDA_ENV}" && [[ $GAPIPE_UPGRADE -eq 0 ]]; then
         log_info "Conda environment ${GAPIPE_CONDA_ENV} already exists, skipping task."
         # TODO: only install packages
-    elif [[ is_conda_env == 1 && $GAPIPE_UPGRADE -eq 1 ]]; then
+    elif is_conda_env "${GAPIPE_CONDA_ENV}" && [[ $GAPIPE_UPGRADE -eq 1 ]]; then
         log_info "Conda environment ${GAPIPE_CONDA_ENV} already exists, but --upgrade option is set. Proceeding with upgrade."
         update_conda_env ${GAPIPE_CONDA_ENV} $(realpath $(join_path "$SCRIPT_DIR" "${GAPIPE_CONDA_ENV_FILE}"))
     else
         log_info "Conda environment ${GAPIPE_CONDA_ENV} does not exist, creating it."
-        install_conda_env ${GAPIPE_CONDA_ENV} $(realpath $(join_path "$SCRIPT_DIR" "${GAPIPE_CONDA_ENV_FILE}"))
+        create_conda_env ${GAPIPE_CONDA_ENV} $(realpath $(join_path "$SCRIPT_DIR" "${GAPIPE_CONDA_ENV_FILE}"))
     fi
 
     run_cmd "conda deactivate"
 fi
 
 # Activate the target environment
-log_info "Activating conda environment ${GAPIPE_CONDA_ENV}."
-run_cmd "source \"${GAPIPE_CONDA_DIR}/bin/activate\" \"${GAPIPE_CONDA_ENV}\""
+activate_conda_env "${GAPIPE_CONDA_DIR}" "${GAPIPE_CONDA_ENV}"
 
 # Depending on the package mode, install the GAPIPE software stack
 if [[ "$GAPIPE_PACKAGE" == "SOURCE" ]]; then
@@ -1186,10 +1281,10 @@ if [[ "$GAPIPE_PACKAGE" == "SOURCE" ]]; then
     # Clone and configure the repositories
     install_module_source "datamodel" "${DATAMODEL_GITHUB}" "${DATAMODEL_GIT_TAG}"
     install_module_source "ga_common" "${GACOMMON_GITHUB}" "${GACOMMON_GIT_TAG}"
-    install_module_source "ga_chemfit" "${CHEMFIT_GITHUB}" "${CHEMFIT_GIT_TAG}"
-
+    
+    install_basicatlas_source
+    install_chemfit_source
     install_pfsspec_source
-
     install_gapipe_source
 
     run_cmd "popd > /dev/null"

@@ -68,10 +68,11 @@ class TempFitStep(PipelineStep):
 
         # TODO: this will change once we get real PSFs from the 2DRP
         # TODO: add trace hook to plot the PSFs
-        context.state.tempfit_psfs = self.__tempfit_load_psf(
+        context.state.tempfit_gauss_psf, context.state.tempfit_pca_psf = self.__tempfit_load_psf(
             context,
             context.state.tempfit_arms,
             context.state.tempfit_grids)
+        context.state.tempfit_psfs = context.state.tempfit_pca_psf
 
         # Load the filter curves to fit broadband fluxes
         context.state.tempfit_synthmag_filters, context.state.tempfit_synthmag_grids = self.__tempfit_load_filters(context)
@@ -120,8 +121,9 @@ class TempFitStep(PipelineStep):
         Initialize the RV fit object.
         """
 
-        # NOTE: we do not specify a mask bit here, as the mask is already applied when
-        #       collecting the spectra.
+        # NOTE: we do not specify a mask bit here, as the observation mask is
+        # already applied when collecting the spectra. The extra masks from the
+        # config will be applied later as needed.
 
         # Initialize the trace that will be used for logging and plotting
         if context.trace is not None:
@@ -140,7 +142,11 @@ class TempFitStep(PipelineStep):
         # Create the correction model which determines if we apply flux correction to
         # the templates or continuum-normalize the observations.
         correction_model = CORRECTION_MODELS[context.config.tempfit.correction_model]()
-        extinction_model = EXTINCTION_MODELS[context.config.tempfit.extinction_model]()
+
+        if context.config.tempfit.extinction_model is not None:
+            extinction_model = EXTINCTION_MODELS[context.config.tempfit.extinction_model]()
+        else:
+            extinction_model = None
         
         # Create the template fit object that will perform the RV fitting
         tempfit = ModelGridTempFit(
@@ -154,13 +160,11 @@ class TempFitStep(PipelineStep):
         tempfit.synthmag_filters = context.state.tempfit_synthmag_filters
         tempfit.synthmag_grids = context.state.tempfit_synthmag_grids
 
-        tempfit.wave_include = context.config.tempfit.wave_include
-        tempfit.wave_exclude = context.config.tempfit.wave_exclude
-
         # Initialize the components from the configuration
         tempfit.init_from_args(None, None, context.config.tempfit.tempfit_args)
         tempfit.correction_model.init_from_args(None, None, context.config.tempfit.correction_model_args)
-        tempfit.extinction_model.init_from_args(None, None, context.config.tempfit.extinction_model_args)
+        if tempfit.extinction_model is not None:
+            tempfit.extinction_model.init_from_args(None, None, context.config.tempfit.extinction_model_args)
 
         return tempfit, trace
     
@@ -179,7 +183,7 @@ class TempFitStep(PipelineStep):
     
         spectra = { arm: {} for arm in use_arms }
         for arm in use_arms:
-            for i, visit, identity in context.config.enumerate_visits():
+            for i, visit, identity, observation in context.config.enumerate_visits():
                 spec = input_spectra[arm][visit]
                 if spec is not None:
                     # Calculate mask bits
@@ -205,7 +209,10 @@ class TempFitStep(PipelineStep):
                 spectra[arm][visit] = spec
 
         # Remove all None visits
-        for i, visit, identity in context.config.enumerate_visits():
+        # TODO: after this, the spectra from the same visits won't be aligned
+        #       in the lists anymore. Make sure this is taken into account whenever
+        #       any logic is used to access spectra by visit id.
+        for i, visit, identity, observation in context.config.enumerate_visits():
             non_zero = False
             for arm in use_arms:
                 if spectra[arm][visit] is not None:
@@ -242,13 +249,13 @@ class TempFitStep(PipelineStep):
         fluxes = defaultdict(dict)
 
         # Skip is no photometry is configured
-        if context.config.tempfit.photometry is None:
+        if context.config.photometry is None:
             return fluxes
 
         # Group the filters by priority and find the smallest priority value where at
         # least two fluxes are available.
         filters_by_priority = defaultdict(dict)
-        for filter, photometry in context.config.tempfit.photometry.items():
+        for filter, photometry in context.config.photometry.items():
             if photometry.flux is not None and photometry.flux_error is not None:
                 filters_by_priority[photometry.priority][filter] = photometry
 
@@ -306,14 +313,15 @@ class TempFitStep(PipelineStep):
         # Right now load a PSF file generate by the ETC        
         # TODO: Modify this to use PSF from 2D pipeline instead of ETC
         
-        psfs = {}
+        gauss_psf = {}
+        pca_psf = {}
         for arm in arms:
             if isinstance(context.config.tempfit.psf_path, dict):
                 fn = context.config.tempfit.psf_path[arm].format(arm=arm)
             else:
                 fn = context.config.tempfit.psf_path.format(arm=arm)
-            gauss_psf = GaussPsf()
-            gauss_psf.load(fn)
+            gauss_psf[arm] = GaussPsf()
+            gauss_psf[arm].load(fn)
 
             if grids is not None:
                 wave = grids[arm].wave
@@ -327,23 +335,22 @@ class TempFitStep(PipelineStep):
                 context.config.tempfit.model_grid_resolution[arm] is not None:
 
                 R = context.config.tempfit.model_grid_resolution[arm]
-                gauss_psf.apply_template_resolution(R)
+                gauss_psf[arm].apply_template_resolution(R)
 
                 logger.info(f'Assuming a template resolution of `{R}` for arm `{arm}`.')
 
-            s = gauss_psf.get_optimal_size(wave)
+            s = gauss_psf[arm].get_optimal_size(wave)
             logger.info(f'Optimal kernel size for PSF in arm `{arm}` is {s}.')
 
-            pca_psf = PcaPsf.from_psf(gauss_psf, wave, size=s, truncate=5)
-            psfs[arm] = pca_psf
+            pca_psf[arm] = PcaPsf.from_psf(gauss_psf[arm], wave, size=s, truncate=5)
 
-        return psfs
+        return gauss_psf, pca_psf
 
     def __tempfit_load_filters(self, context):
 
         filters = defaultdict(dict)
-        if context.config.tempfit.photometry is not None:
-            for band, photometry in context.config.tempfit.photometry.items():
+        if context.config.photometry is not None:
+            for band, photometry in context.config.photometry.items():
                 if photometry.filter_path is not None:
                     fn = os.path.expandvars(photometry.filter_path)
                     if not os.path.isfile(fn):
@@ -448,7 +455,7 @@ class TempFitStep(PipelineStep):
 
         velocity_correction = {}
 
-        for i, visit, identity in context.config.enumerate_visits():
+        for i, visit, identity, observation in context.config.enumerate_visits():
             t0 = Time(obs_time[visit], format='isot', scale='utc')
             from_correction = eval_vcorr(context.config.tempfit.vcorr.from_frame, t0)
             to_correction = eval_vcorr(context.config.tempfit.vcorr.to_frame, t0)
@@ -471,7 +478,19 @@ class TempFitStep(PipelineStep):
 
     def guess(self, context):
         # Guess initial parameter in two steps. First guess initial RV by cross-correlating
-        # with a fixed template, then, if broadband fluxes are available, guess T_eff
+        # with a fixed template using obs-frame only, then, if broadband fluxes are available, guess T_eff
+        
+        # Guess RV using the full mask in observed frame, ie. RV = 0
+        context.state.tempfit.wave_include = context.pipeline.normalize_wave_intervals(
+            context.config.tempfit.wave_include,
+            frame = 'both',
+            rv = 0.0
+        )
+        context.state.tempfit.wave_exclude = context.pipeline.normalize_wave_intervals(
+            context.config.tempfit.wave_exclude,
+            frame = 'both',
+            rv = 0.0
+        )
 
         # Generate the initial state for the fitting and guess the unknown parameters
         context.state.tempfit_state = context.state.tempfit.init_state(
@@ -512,6 +531,8 @@ class TempFitStep(PipelineStep):
                 rv_max = min(rv_max, context.state.tempfit_state.rv_bounds[1])
             context.state.tempfit_state.rv_bounds = (rv_min, rv_max)
 
+            self.__update_wave_mask(context, context.state.tempfit_state.rv_guess)
+
     def __guess_T_eff(self, context):
         # Guess T_eff using the broadband fluxes.
 
@@ -536,6 +557,19 @@ class TempFitStep(PipelineStep):
             # # Do not go too low in temperature
             # # TODO: check if this works well for M dwarfs
             # context.state.tempfit_state.params_0['T_eff'] = min(4250, T_eff_guess)
+
+    def __update_wave_mask(self, context, rv):
+        # Update the masks to match the best guess RV
+        context.state.tempfit.wave_include = context.pipeline.normalize_wave_intervals(
+            context.config.tempfit.wave_include,
+            frame = 'both',
+            rv = rv
+        )
+        context.state.tempfit.wave_exclude = context.pipeline.normalize_wave_intervals(
+            context.config.tempfit.wave_exclude,
+            frame = 'both',
+            rv = rv
+        )
     
     def run(self, context):
         # TODO: add parameters to config to control the fitting procedure
@@ -546,16 +580,26 @@ class TempFitStep(PipelineStep):
             context.state.tempfit_state,
             method='Nelder-Mead')
 
-        # Run the maximum likelihood fitting with the gradient method
         context.state.tempfit_state.rv_0 = context.state.tempfit_results.rv_fit
         context.state.tempfit_state.params_0 = context.state.tempfit_results.params_fit
+        self.__update_wave_mask(context, context.state.tempfit_results.rv_fit)
+
+        # Refine the maximum likelihood fitting with the gradient method
         context.state.tempfit_results, context.state.tempfit_state = context.state.tempfit.run_ml(
             context.state.tempfit_state,
             method='gradient')
+
+        context.state.tempfit_state.rv_0 = context.state.tempfit_results.rv_fit
+        context.state.tempfit_state.params_0 = context.state.tempfit_results.params_fit
+        self.__update_wave_mask(context, context.state.tempfit_results.rv_fit)
         
         # Polish the result with further optimizing as a function of RV only
         context.state.tempfit_results, context.state.tempfit_state = context.state.tempfit.polish_rv_ml(
             context.state.tempfit_state)
+
+        context.state.tempfit_state.rv_0 = context.state.tempfit_results.rv_fit
+        context.state.tempfit_state.params_0 = context.state.tempfit_results.params_fit
+        self.__update_wave_mask(context, context.state.tempfit_results.rv_fit)
 
         return PipelineStepResults(success=True, skip_remaining=False, skip_substeps=False)
 
@@ -577,8 +621,17 @@ class TempFitStep(PipelineStep):
         return PipelineStepResults(success=True, skip_remaining=False, skip_substeps=False)
 
     def finish(self, context):
+
+        self.__update_wave_mask(context, context.state.tempfit_results.rv_fit)
+
         context.state.tempfit_results, context.state.tempfit_state = \
             context.state.tempfit.finish_ml(context.state.tempfit_state)
+
+        # Append the correction model to the spectra and apply the correction to
+        # the observed flux (pull the observations to the templates). This will add
+
+        # TODO: maybe bring out parameters for 'match' and 'apply_correction' to make them configurable
+        #       or just let applying the correction in the coadd step.
 
         context.state.tempfit_spectra, _ = context.state.tempfit.append_corrections_and_templates(
             context.state.tempfit_state,
@@ -587,7 +640,7 @@ class TempFitStep(PipelineStep):
             context.state.tempfit_results.params_fit,
             context.state.tempfit_results.a_fit,
             match='template',                       # Pull flux to templates instead of pulling templates to observations
-            apply_correction=False,
+            apply_correction=False
         )
 
         if context.trace is not None:

@@ -87,8 +87,22 @@ class ValidateStep(PipelineStep):
                         logger.info(f'Using PSF file `{fn}` for arm `{arm}`.')
 
     def __validate_chemfit_input_files(self, context):
-        if context.config.run_chemfit:
-            raise NotImplementedError()
+
+        # TODO: extend this to cover all necessary input files for chemfit
+        # TODO: for localfit, we don't need the grid but we need the location of "restart" files
+
+        if context.config.run_chemfit and context.config.chemfit.settings is not None:
+            if 'grid_filename' in context.config.chemfit.settings \
+                and context.config.chemfit.settings['grid_filename'] is not None \
+                and not os.path.isfile(context.config.chemfit.settings['grid_filename']):
+                raise FileNotFoundError(f'ChemFit model grid `{context.config.chemfit.settings["grid_filename"]}` not found.')
+
+            # If a scratch directory is configured, make sure it exists.
+            if 'scratch' in context.config.chemfit.settings and \
+                context.config.chemfit.settings['scratch'] is not None and \
+                not os.path.isdir(context.config.chemfit.settings['scratch']):
+
+                raise FileNotFoundError(f'ChemFit scratch directory `{context.config.chemfit.settings["scratch"]}` not found.')
 
     def __validate_input_data_products(self, context):
 
@@ -96,9 +110,6 @@ class ValidateStep(PipelineStep):
         
         if context.config.run_tempfit:
             required_products.update(context.config.tempfit.required_products)
-
-        if context.config.run_chemfit:
-            required_products.update(context.config.chemfit.required_products)
 
         # Compile the list of required input data products. The data products
         # are identified by their type. The class definitions are located in pfs.datamodel
@@ -121,15 +132,20 @@ class ValidateStep(PipelineStep):
         # Verify that input data files are available or the input products
         # are already in the cache
         for t in context.state.required_product_types:
-            self.__validate_input_data_product(context, t)
+            if t in [ PfsArm ]:
+                arms = context.config.tempfit.fit_arms
+            else:
+                arms = None
 
-    def __validate_input_data_product(self, context, product, required=True):
+            self.__validate_input_data_product(context, t, arms=arms)
+
+    def __validate_input_data_product(self, context, product, arms=None, required=True):
         # Check the availability of the required data products. They're either
         # already in the product cache on the pipeline level, or they must be
         # available in the data repository. We only identify the products here,
         # do no load them.
 
-        context.pipeline.locate_data_products(product, required=required)
+        context.pipeline.locate_data_products(product, arms=arms, required=required)
     
     def __validate_libs(self, context):
         # TODO: write code to validate library versions and log git hash for each when available

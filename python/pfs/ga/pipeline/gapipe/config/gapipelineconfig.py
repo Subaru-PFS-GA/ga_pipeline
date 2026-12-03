@@ -1,7 +1,9 @@
+from typing import Dict, List, Union, Optional
 from types import SimpleNamespace
 
 from .repoconfig import RepoConfig
 from .gatargetconfig import GATargetConfig
+from .photometryconfig import PhotometryConfig
 from .tempfitconfig import TempFitConfig
 from .chemfitconfig import ChemfitConfig
 from .coaddconfig import CoaddConfig
@@ -9,10 +11,24 @@ from .coaddconfig import CoaddConfig
 class GAPipelineConfig(RepoConfig):
     """
     Galactic Archeology Spectrum Processing Pipeline configuration.
+
+    Parameters:
+    -----------
+    target: GATargetConfig
+        Galactic Archeology target object configuration.
+    photometry: dict
+        Dictionary of photometry configurations for each band.
+    tempfit: TempFitConfig
+        Template fitting configuration.
+    coadd: CoaddConfig
+        Coaddition configuration.
+    chemfit: ChemfitConfig
+        Chemical abundance fitting configuration.
     """
 
     def __init__(self,
                  target: GATargetConfig = GATargetConfig(),
+                 photometry: Dict[str, PhotometryConfig] = None,
                  tempfit: TempFitConfig = TempFitConfig(),
                  coadd: CoaddConfig = CoaddConfig(),
                  chemfit: ChemfitConfig = ChemfitConfig()):
@@ -21,6 +37,9 @@ class GAPipelineConfig(RepoConfig):
 
         # GA target object configuration
         self.target = target
+
+        # Observed magnitudes to use in fluxed template fitting
+        self.photometry = photometry
         
         # These values ignore the overlap between arms when the R arm is used
         # TODO: convert these into ArmConfig classes?
@@ -169,22 +188,22 @@ class GAPipelineConfig(RepoConfig):
             'plot_tempfit_spec': {
                 # Default plots of TempFit results
                 'pfsGA-tempfit-best-full-{id}': dict(
-                    plot_flux=True, plot_model=True,
+                    plot_flux=True, plot_flux_model=True,
                     normalize_cont=True),
                 'pfsGA-tempfit-residuals-{id}': dict(
-                    plot_flux=False, plot_model=False,
-                    plot_residual=True,
+                    plot_flux=False, plot_flux_model=False,
+                    plot_flux_residual=True,
                     normalize_cont=True),
             },
             'plot_coadd': None,
             'plot_coadd_spec': {
                 # Default plots of Coadd results
                 'pfsGA-coadd-best-full-{id}': dict(
-                    plot_flux=True, plot_model=True,
+                    plot_flux=True, plot_flux_model=True,
                     normalize_cont=True),
                 'pfsGA-coadd-residuals-{id}': dict(
-                    plot_flux=False, plot_model=False,
-                    plot_residual=True,
+                    plot_flux=False, plot_flux_model=False,
+                    plot_flux_residual=True,
                     normalize_cont=True),
             },
             **self.trace_args
@@ -197,4 +216,5 @@ class GAPipelineConfig(RepoConfig):
 
         for i, visit in enumerate(sorted(self.target.observations.visit)):
             identity = SimpleNamespace(**self.target.get_identity(visit))
-            yield i, visit, identity
+            observation = SimpleNamespace(**self.target.get_observation(visit))
+            yield i, visit, identity, observation

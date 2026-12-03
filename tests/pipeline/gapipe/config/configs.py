@@ -1,21 +1,23 @@
-TEST_CONFIG_RUN21_JUNE2025_10092 = dict(
-    rerundir = 'rerun/run17',
+TEST_CONFIG_S25A_April2026_10092 = dict(
+    rundir = 'S25A_April2026',
+    garun = 'test',
+    garundir = 'test',
     target = dict(
         identity = dict(
             catId = 10092,
             tract = 1,
             patch = '1,1',
-            objId = 25769842441,
+            objId = 0x0000000200006034,
             nVisit = 2,
-            pfsVisitHash = 6954995582404002557,
+            pfsVisitHash = 0,
         ),
         observations = dict(
-            visit = [ 123064, 123066, ],
+            visit = [ 122803, 122804, ],
             arms = [ 'bmn', 'bmn' ],
             spectrograph = [ 1, 1 ],
-            pfsDesignId = [ 8643551219043481049, 8643551219043481049 ],
-            fiberId = [ 116, 116 ],
-            fiberStatus = [ 1, 1 ],
+            # pfsDesignId = [ 8643551219043481049, 8643551219043481049 ],
+            # fiberId = [ 116, 116 ],
+            # fiberStatus = [ 1, 1 ],
             # pfiNominal = [ [ -81.89517211914062, -76.48998260498047 ], [ -81.89517211914062, -76.48998260498047 ] ],
             # pfiCenter = [ [ -81.89949035644531, -76.49072265625 ], [ -81.89949035644531, -76.49072265625 ] ],
             obsTime = [ '2024-05-29T00:00:00', '2024-05-29T00:15:00' ],
@@ -60,16 +62,24 @@ TEST_CONFIG_RUN21_JUNE2025_10092 = dict(
             plot_fit_spec = {
                 'pfsGA-tempfit-best-400nm-{id}': dict(
                     wlim=[385, 405],
-                    plot_spectrum=True, plot_model=True,
-                    plot_flux_err=True, plot_residual=False),
+                    plot_spectrum=True, plot_flux_model=True,
+                    plot_flux_err=True, plot_flux_residual=False),
                 'pfsGA-tempfit-best-Ca-{id}': dict(
                     wlim=[849, 870],
-                    plot_spectrum=True, plot_model=True,
-                    plot_flux_err=True, plot_residual=False),
+                    plot_spectrum=True, plot_flux_model=True,
+                    plot_flux_err=True, plot_flux_residual=False),
             }
         ),
     ),
     coadd = dict(
-        coadd_arms = [ 'b', 'm']
-    )
+        coadd_arms = [ 'b', 'm'],
+        stacker_args = dict(
+            binning = 'lin',
+            binsize = 0.5,
+            normalize_cont = True,
+            apply_flux_corr = True,
+        ),
+    ),
+    run_coadd = True,
+    run_chemfit = False
 )

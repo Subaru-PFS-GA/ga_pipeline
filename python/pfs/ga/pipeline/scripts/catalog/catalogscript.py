@@ -135,10 +135,11 @@ class CatalogScript(PipelineScript, Progress):
                         assignments = pd.concat([assignments, df])
 
         # Remove all duplicate rows
-        assignments = assignments.drop_duplicates(
-            # subset=['__target_idx', 'stage', 'pointing_idx', 'visit_idx'],
-            subset=['obcode'],
-            keep='last')
+        if assignments is not None:
+            assignments = assignments.drop_duplicates(
+                # subset=['__target_idx', 'stage', 'pointing_idx', 'visit_idx'],
+                subset=['obcode'],
+                keep='last')
 
         return assignments
 
@@ -627,15 +628,19 @@ class CatalogScript(PipelineScript, Progress):
         if target_lists is not None:
             primary_target_idx, secondary_target_idx = self._find_matching_targets(target_lists, obcode, objid)
 
+            # Skip if the primary target is not found in the target lists, since we cannot look up the magnitudes
+            if primary_target_idx is None:
+                return
+
             # Look up the broad-band magnitudes in the original target lists
             magnitudes = self._find_magnitudes_in_target_list(
-                self.config.tempfit.photometry,
+                self.config.photometry,
                 target_lists,
                 primary_target_idx)
 
             for sidx in secondary_target_idx:
                 magnitudes = self._find_magnitudes_in_target_list(
-                    self.config.tempfit.photometry,
+                    self.config.photometry,
                     target_lists,
                     sidx,
                     magnitudes=magnitudes,

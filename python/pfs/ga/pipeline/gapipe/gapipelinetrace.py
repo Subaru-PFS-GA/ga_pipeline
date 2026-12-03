@@ -1,6 +1,6 @@
 import numpy as np
 
-from pfs.ga.pfsspec.core.plotting import SpectrumPlot, styles
+from pfs.ga.pfsspec.core.plotting import SpectrumPlotOptions
 from pfs.ga.pfsspec.core.util.args import *
 from pfs.ga.pfsspec.core import Trace, SpectrumTrace
 
@@ -14,7 +14,15 @@ class GAPipelineTrace(PipelineTrace, SpectrumTrace):
                  plot_level=Trace.PLOT_LEVEL_INFO, 
                  log_level=Trace.LOG_LEVEL_INFO,
                  id=None):
-        
+
+        PipelineTrace.__init__(self,
+            figdir=figdir, logdir=logdir,
+            plot_inline=plot_inline, 
+            plot_level=plot_level,
+            log_level=log_level)
+
+        SpectrumTrace.__init__(self)
+
         self.__id = id                          # Identity represented as string
         
         self.plot_exposures = None              # Plot the input spectra, each exposure separately
@@ -23,11 +31,11 @@ class GAPipelineTrace(PipelineTrace, SpectrumTrace):
         self.plot_tempfit_spec = {}
         self.plot_coadd = None                  # Plot the best fit template and residuals after Coadd
         self.plot_coadd_spec = {}
+        self.plot_normed = None
+        self.plot_normed_spec = {}
+        self.plot_chemfit = None
+        self.plot_chemfit_spec = {}
 
-        super().__init__(figdir=figdir, logdir=logdir,
-                         plot_inline=plot_inline, 
-                         plot_level=plot_level,
-                         log_level=log_level)
 
     def reset(self):
         super().reset()
@@ -62,6 +70,10 @@ class GAPipelineTrace(PipelineTrace, SpectrumTrace):
         self.plot_tempfit_spec = get_arg('plot_tempfit_spec', self.plot_tempfit_spec, args)
         self.plot_coadd = get_arg('plot_coadd', self.plot_coadd, args)
         self.plot_coadd_spec = get_arg('plot_coadd_spec', self.plot_coadd_spec, args)
+        self.plot_normed = get_arg('plot_normed', self.plot_normed, args)
+        self.plot_normed_spec = get_arg('plot_normed_spec', self.plot_normed_spec, args)
+        self.plot_chemfit = get_arg('plot_chemfit', self.plot_chemfit, args)
+        self.plot_chemfit_spec = get_arg('plot_chemfit_spec', self.plot_chemfit_spec, args)
 
     def on_load(self, spectra):
         """Fired when the individual exposures are read from the pfsSingle files."""
@@ -69,9 +81,18 @@ class GAPipelineTrace(PipelineTrace, SpectrumTrace):
         if self.plot_exposures is None and self.plot_level >= Trace.PLOT_LEVEL_DEBUG \
             or self.plot_exposures:
 
-            for key, config in self.plot_exposures_spec.items():
-                self._plot_spectra(key, spectra, **config)
-                self.flush_figures()
+            for key, options in self.plot_exposures_spec.items():
+                self._plot_spectra(key, spectra,
+                                   title='Tempfit input spectra - {id}',
+                                   options=SpectrumPlotOptions(**options),
+                                   nrows=6, ncols=1,
+                                   page_options=dict(
+                                       page_size=(8.0, 11.0),
+                                       margins=(0.5, 0.5, 1.0, 0.5),
+                                       gutters=(1.0, 1.0),
+                                   ))
+                
+            self.flush_figures()
             
     def on_tempfit_finish_fit(self, spectra):
         # Plot rv_fit and rv_guess and the likelihood function
@@ -79,18 +100,59 @@ class GAPipelineTrace(PipelineTrace, SpectrumTrace):
             or self.plot_tempfit:
 
             # Plot the final results based on the configuration settings
-            for key, config in self.plot_tempfit_spec.items():
-                self._plot_spectra(key, spectra, **config)
-                self.flush_figures()
+            for key, options in self.plot_tempfit_spec.items():
+                self._plot_spectra(key, spectra,
+                                   title='Template fitted spectra - {id}',
+                                   options=SpectrumPlotOptions(**options),
+                                   nrows=6, ncols=1,
+                                   page_options=dict(
+                                       page_size=(8.0, 11.0),
+                                       margins=(0.5, 0.5, 1.0, 0.5),
+                                       gutters=(1.0, 1.0),
+                                   ))
+            
+            self.flush_figures()
 
     def on_coadd_finish_coadd(self, spectra):
         """Fired when the coadding of spectra is finished."""
 
-        # Plot rv_fit and rv_guess and the likelihood function
         if self.plot_coadd is None and self.plot_level >= Trace.PLOT_LEVEL_INFO \
             or self.plot_coadd:
 
             # Plot the final results based on the configuration settings
-            for key, config in self.plot_coadd_spec.items():
-                self._plot_spectra(key, spectra, **config)
-                self.flush_figures()
+            for key, options in self.plot_coadd_spec.items():
+                self._plot_spectra(key, spectra,
+                                   title='Coadded spectrum - {id}',
+                                   options=SpectrumPlotOptions(**options),
+                                   nrows=1, ncols=1)
+            
+            self.flush_figures()
+
+    def on_chemfit_start(self, spectra):
+        """Fired before chemfit is started"""
+
+        if self.plot_normed is None and self.plot_level >= Trace.PLOT_LEVEL_INFO \
+            or self.plot_normed:
+
+            # Plot the normalized spectra before the chemfit step
+            for key, options in self.plot_normed_spec.items():
+                self._plot_spectra(key, spectra,
+                                    title='Normalized spectrum - {id}',
+                                    options=SpectrumPlotOptions(**options),
+                                    nrows=1, ncols=1)
+            
+            self.flush_figures()
+
+    def on_chemfit_finish(self, spectra):
+        """Fired when the chemfit step is finished."""
+        if self.plot_chemfit is None and self.plot_level >= Trace.PLOT_LEVEL_INFO \
+            or self.plot_chemfit:
+
+            # Plot chemfit results
+            for key, options in self.plot_chemfit_spec.items():
+                self._plot_spectra(key, spectra,
+                                    title='Chemfit spectrum - {id}',
+                                    options=SpectrumPlotOptions(**options),
+                                    nrows=1, ncols=1)
+            
+            self.flush_figures()
