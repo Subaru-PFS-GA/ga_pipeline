@@ -185,6 +185,15 @@ class GAPipelineConfig(RepoConfig):
                     print_snr=True,
                     auto_limits=True
                 ),
+                'pfsGA-tempfit-best-corr-{id}': dict(
+                    plot_flux=True,
+                    plot_flux_model=True,
+                    plot_mask=True,
+                    apply_flux_corr=True,
+                    match_flux='template',
+                    normalize_cont=False,
+                    auto_limits=True
+                ),
             },
             'plot_tempfit': None,
             'plot_tempfit_spec': {
