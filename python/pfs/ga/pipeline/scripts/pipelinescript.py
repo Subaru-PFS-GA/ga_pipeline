@@ -448,6 +448,9 @@ class PipelineScript(Script):
                 else:
                     target_list = pd.concat([target_list, df], ignore_index=True)
 
+        if target_list is None:
+            raise ValueError('Target list path is set, yet no target lists are found.')
+
         # Remove duplicates
         if target_list is not None:
             target_list.drop_duplicates(inplace=True)

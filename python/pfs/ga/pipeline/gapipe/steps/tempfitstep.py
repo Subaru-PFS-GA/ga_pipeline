@@ -61,8 +61,8 @@ class TempFitStep(PipelineStep):
     #region Load
     
     def load(self, context):
-        # Load template grids and PSFs
-        context.state.tempfit_grids = self.__tempfit_load_grid(
+        # Load template grids for the spectroscopic arms
+        context.state.tempfit_grids = self.__tempfit_load_model_grids(
             context,
             context.state.tempfit_arms)
 
@@ -73,6 +73,12 @@ class TempFitStep(PipelineStep):
             context.state.tempfit_arms,
             context.state.tempfit_grids)
         context.state.tempfit_psfs = context.state.tempfit_pca_psf
+
+        # Load template grid for synthetic magnitude computation
+        if context.config.tempfit.fit_photometry and context.config.tempfit.synthmag_grid_path is not None:
+            context.state.synthmag_grid = self.__tempfit_load_synthmag_grid(context)
+        else:
+            context.state.synthmag_grid = None
 
         # Load the filter curves to fit broadband fluxes
         context.state.tempfit_synthmag_filters, context.state.tempfit_synthmag_grids = self.__tempfit_load_filters(context)
@@ -103,7 +109,7 @@ class TempFitStep(PipelineStep):
             spectra,
             context.state.tempfit_arms,
             skip_mostly_masked=False,
-            mask_flags=context.config.tempfit.mask_flags)
+            mask_flags=context.config.tempfit.mask_flags_exclude)
 
         # If fitting the broadband magnitudes, collect the fluxes
         if context.config.tempfit.fit_photometry:
@@ -147,6 +153,8 @@ class TempFitStep(PipelineStep):
             extinction_model = EXTINCTION_MODELS[context.config.tempfit.extinction_model]()
         else:
             extinction_model = None
+
+        # Get the mask bit definitions from the configuration
         
         # Create the template fit object that will perform the RV fitting
         tempfit = ModelGridTempFit(
@@ -186,7 +194,8 @@ class TempFitStep(PipelineStep):
             for i, visit, identity, observation in context.config.enumerate_visits():
                 spec = input_spectra[arm][visit]
                 if spec is not None:
-                    # Calculate mask bits
+
+                    # Calculate mask bits to be used for template fitting
                     if mask_flags is not None:
                         spec.mask_bits = spec.get_mask_bits(mask_flags)
                     else:
@@ -278,7 +287,7 @@ class TempFitStep(PipelineStep):
 
         return fluxes
     
-    def __tempfit_load_grid(self, context, arms):
+    def __tempfit_load_model_grids(self, context, arms):
         # Load template grids. Make sure each grid is only loaded once, if grid is
         # independent of arm.
 
@@ -308,6 +317,21 @@ class TempFitStep(PipelineStep):
                 grids[arm] = grid
 
         return grids
+
+    def __tempfit_load_synthmag_grid(self, context):
+        # Load the template grid for synthetic photometry calculation
+
+        grid = ModelGrid.from_file(
+            context.config.tempfit.synthmag_grid_path, 
+            preload_arrays=context.config.tempfit.synthmag_grid_preload,
+            mmap_arrays=context.config.tempfit.synthmag_grid_mmap, 
+            args=context.config.tempfit.synthmag_grid_args,
+            slice_from_args=False)
+
+        if grid.wave_edges is None:
+            grid.wave_edges = Binning.find_wave_edges(grid.wave)
+
+        return grid
     
     def __tempfit_load_psf(self, context, arms, grids):
         # Right now load a PSF file generate by the ETC        
@@ -374,16 +398,28 @@ class TempFitStep(PipelineStep):
         for instrument in filters:
             for band, f in filters[instrument].items():
                 found = False
-                for arm, grid in context.state.tempfit_grids.items():
+
+                # It there is a grid specifically for synthetic magnitudes, use that
+                # TODO: consider preferring a tempfit grid when it covers the filter wavelength range.
+                if context.state.synthmag_grid is not None:
+                    grid = context.state.synthmag_grid
                     wave, _, _ = grid.get_wave()
                     if wave[0] < f.wave[0] and f.wave[-1] < wave[-1]:
                         found = True
-                        break
+                    else:
+                        grid = None
+                else:
+                    for arm, grid in context.state.tempfit_grids.items():
+                        wave, _, _ = grid.get_wave()
+                        if wave[0] < f.wave[0] and f.wave[-1] < wave[-1]:
+                            found = True
+                            break
+
                 if found:
                     grids[instrument][band] = grid
                 else:
                     grids[instrument][band] = None
-                    logger.warning(f'No model grid covers the wavelength range {f.wave[[0, -1]]} of filter `{f.name}`.')
+                    logger.warning(f'No template grid covers the wavelength range {f.wave[[0, -1]]} of filter `{f.name}`.')
 
         return filters, grids
     
@@ -536,7 +572,7 @@ class TempFitStep(PipelineStep):
     def __guess_T_eff(self, context):
         # Guess T_eff using the broadband fluxes.
 
-        context.state.tempfit_state, _, _ = \
+        context.state.tempfit_state, _, _, good = \
             context.state.tempfit.guess_T_eff_ml(
                 context.state.tempfit_state,
                 method='max')
@@ -550,9 +586,10 @@ class TempFitStep(PipelineStep):
 
             context.state.tempfit_state.params_0['T_eff'] = T_eff_guess
 
-            # Set some reasonable bounds
+            # Set some reasonable bounds if the guessed value is good
             # TODO: bring out slack values as parameter
-            context.state.tempfit_state.params_bounds['T_eff'] = (T_eff_guess - 250, T_eff_guess + 250)
+            if good:
+                context.state.tempfit_state.params_bounds['T_eff'] = (T_eff_guess - 250, T_eff_guess + 250)
 
             # # Do not go too low in temperature
             # # TODO: check if this works well for M dwarfs
@@ -622,13 +659,11 @@ class TempFitStep(PipelineStep):
 
     def finish(self, context):
 
-        self.__update_wave_mask(context, context.state.tempfit_results.rv_fit)
-
         context.state.tempfit_results, context.state.tempfit_state = \
             context.state.tempfit.finish_ml(context.state.tempfit_state)
 
         # Append the correction model to the spectra and apply the correction to
-        # the observed flux (pull the observations to the templates). This will add
+        # the observed flux (pull the observations to the templates).
 
         # TODO: maybe bring out parameters for 'match' and 'apply_correction' to make them configurable
         #       or just let applying the correction in the coadd step.
@@ -642,6 +677,41 @@ class TempFitStep(PipelineStep):
             match='template',                       # Pull flux to templates instead of pulling templates to observations
             apply_correction=False
         )
+
+        # Append extra mask flags based on the configuration
+        context.pipeline.add_spectra_extra_mask_flags(context.state.tempfit_spectra, context.config.tempfit.mask_flags_extra)
+
+        # Configure the mask bits to be used by the template fitting models
+        # Bit values for flags are defined in spectra. Get bits from first available spectrum.
+        # Assume all spectra have the same bit definitions
+        mask_bits_tempfit_exclude = 0
+        mask_bits_no_flux_model = 0
+        for arm in context.state.tempfit_spectra:
+            for s in context.state.tempfit_spectra[arm]:
+                if s is not None:
+                    mask_bits_tempfit_exclude = s.get_mask_bits([ context.config.tempfit.mask_flag_tempfit_exclude])
+                    mask_bits_no_flux_model = s.get_mask_bits([ context.config.tempfit.mask_flag_no_flux_model])
+                    break
+
+        for arm, ei, mi, spec in context.state.tempfit.enumerate_spectra(
+            context.state.tempfit_spectra,
+            per_arm=False, per_exp=False,
+            include_none=False,
+            include_masked=False,
+            mask_bits=context.state.tempfit.mask_bits
+        ):
+
+            # Set the mask bit for pixels excluded from template fitting
+            context.state.tempfit.append_mask(
+                spec,
+                context.state.tempfit_state.pp_spec[arm][ei].mask,
+                mask_bits=mask_bits_tempfit_exclude)
+
+            # Set the mask bit based on the template as well
+            context.state.tempfit.append_mask(
+                spec,
+                context.state.tempfit_state.pp_temp[arm][ei].mask,
+                mask_bits=mask_bits_no_flux_model)
 
         if context.trace is not None:
             context.trace.on_tempfit_finish_fit(context.state.tempfit_spectra)

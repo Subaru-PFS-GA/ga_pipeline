@@ -26,6 +26,11 @@ class ChemfitConfig(Config):
         # List of arms to attempt to fit
         self.fit_arms = [ 'b', 'm' ]
 
+        # Additional flags to be defined on coadded spectrum.
+        self.extra_mask_flags = {
+            21: 'NO_LINEMODEL'
+        }
+
         # Fit the continuum-normalized spectrum
         self.normalize_continuum = True
 

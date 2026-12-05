@@ -177,34 +177,60 @@ class GAPipelineConfig(RepoConfig):
         self.trace_args = {
             'plot_exposures': None,
             'plot_exposures_spec': {
+                # Default plots for individual exposures
                 'pfsGA-exposures-full-{id}': dict(
                     plot_flux=True,
                     plot_flux_err=True,
                     plot_mask=True,
                     print_snr=True,
-                    normalize_cont=True),
+                    auto_limits=True
+                ),
             },
             'plot_tempfit': None,
             'plot_tempfit_spec': {
                 # Default plots of TempFit results
                 'pfsGA-tempfit-best-full-{id}': dict(
-                    plot_flux=True, plot_flux_model=True,
-                    normalize_cont=True),
+                    plot_flux=True,
+                    plot_flux_model=True,
+                    plot_mask=True,
+                    apply_flux_corr=True,
+                    match_flux='spectrum',
+                    normalize_cont=False,
+                    auto_limits=True
+                ),
                 'pfsGA-tempfit-residuals-{id}': dict(
-                    plot_flux=False, plot_flux_model=False,
+                    plot_flux=False,
+                    plot_flux_model=False,
+                    plot_mask=True,
                     plot_flux_residual=True,
-                    normalize_cont=True),
+                    apply_flux_corr=True,
+                    match_flux='spectrum',
+                    normalize_cont=False,
+                    auto_limits=True
+                ),
             },
             'plot_coadd': None,
             'plot_coadd_spec': {
                 # Default plots of Coadd results
                 'pfsGA-coadd-best-full-{id}': dict(
-                    plot_flux=True, plot_flux_model=True,
-                    normalize_cont=True),
+                    plot_flux=True,
+                    plot_flux_model=True,
+                    plot_mask=True,
+                    apply_flux_corr=True,
+                    match_flux='template',
+                    normalize_cont=False,
+                    auto_limits=True
+                ),
                 'pfsGA-coadd-residuals-{id}': dict(
-                    plot_flux=False, plot_flux_model=False,
+                    plot_flux=False,
+                    plot_flux_model=False,
+                    plot_mask=True,
                     plot_flux_residual=True,
-                    normalize_cont=True),
+                    apply_flux_corr=True,
+                    match_flux='template',
+                    normalize_cont=False,
+                    auto_limits=True
+                ),
             },
             **self.trace_args
         }

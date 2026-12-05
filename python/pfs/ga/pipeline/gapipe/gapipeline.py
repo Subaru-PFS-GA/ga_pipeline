@@ -3,6 +3,8 @@ from copy import deepcopy
 from datetime import datetime
 from types import SimpleNamespace
 
+from hypothesis import target
+
 from pfs.ga.pfsspec.survey.pfs.datamodel import *
 
 from pfs.ga.common.util.astro import *
@@ -10,6 +12,7 @@ from pfs.ga.common.scripts import Script
 from pfs.ga.pfsspec.survey.repo import Repo, FileSystemRepo
 from pfs.ga.pfsspec.survey.pfs import PfsStellarSpectrum
 from pfs.ga.pfsspec.survey.pfs.io import PfsSpectrumReader
+from pfs.ga.pfsspec.survey.pfs.utils import merge_observations
 
 from ..constants import Constants
 from ..util import Timer
@@ -252,6 +255,11 @@ class GAPipeline(Pipeline):
                     {
                         'name': 'coadd_run',
                         'func': CoaddStep.run,
+                        'critical': True,
+                    },
+                    {
+                        'name': 'coadd_finish',
+                        'func': CoaddStep.finish,
                         'critical': True,
                     },
                     {
@@ -885,6 +893,80 @@ class GAPipeline(Pipeline):
 
         return spectra
 
+    #region Spectrum metadata
+
+    def collect_spectra_metadata(self, spectra):
+        """
+        Collect observation metadata from the spectra for each arm.
+        """
+
+        observations = { arm: [] for arm in spectra }
+        target = None
+        mask_flags = None
+        for arm in spectra:
+            for s in spectra[arm]:
+                if s is not None:
+                    observations[arm].append(s.observations)
+                    if target is None:
+                        target = s.target
+                    if mask_flags is None:
+                        mask_flags = s.mask_flags
+
+            observations[arm] = merge_observations(observations[arm])
+
+        return target, observations, mask_flags
+
+    def append_spectrum_metadata(
+        self,
+        spectrum,
+        target=None,
+        observations=None,
+        mask_flags=None
+    ):
+
+        if target is not None:
+            spectrum.target = target
+            spectrum.catid = target.catId
+            spectrum.id = target.objId
+
+        if observations is not None:
+            spectrum.observations = observations
+
+        if mask_flags is not None:
+            spectrum.mask_flags = mask_flags
+
+    def append_spectra_metadata(
+        self,
+        spectra,
+        target=None,
+        observations=None,
+        mask_flags=None
+    ):
+        """
+        Append metadata to spectra.
+
+        Parameters:
+        -----------
+        spectra : dict
+            Spectra grouped by arm.
+        target : optional
+            Target metadata to append to each spectrum.
+        observations : dict, optional
+            Observation metadata keyed by arm.
+        mask_flags : optional
+            Mask flags to append to each spectrum.
+        """
+
+        for arm in spectra:
+            for s in spectra[arm]:
+                if s is not None:
+                    self.append_spectrum_metadata(
+                        s,
+                        target=target,
+                        observations=observations[arm],
+                        mask_flags=mask_flags
+                    )
+
     def update_spectra_metadata(self, spectra, observations):
         # Update metadata from the config, which is generated based on the obs log
         count = 0
@@ -919,6 +1001,20 @@ class GAPipeline(Pipeline):
             logger.info(f'Updated metadata for {count} spectra based on the configuration file.')
 
         return spectra
+
+    def add_spectrum_extra_mask_flags(self, spectrum, flags):
+        spectrum.mask_flags.update(flags)
+
+    def add_spectra_extra_mask_flags(self, spectra, flags):
+        """
+        Define additional flags for the spectra. These will be saved in the final data product
+        """
+        for arm in spectra:
+            for s in spectra[arm]:
+                if s is not None:
+                    self.add_spectrum_extra_mask_flags(s, flags)
+
+    #endregion
 
     def calculate_snr(self, spectra, arms, snr):
         """

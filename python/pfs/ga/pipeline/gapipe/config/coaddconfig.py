@@ -18,16 +18,25 @@ class CoaddConfig(Config):
         self.coadd_arms = [ 'b', 'm', 'n' ]
 
         # Additional flags to be defined on coadded spectrum.
-        self.extra_mask_flags = {
-            20: 'NO_CONTINUUM'
+        self.mask_flags_extra = {
+            20: 'TEMPFIT_EXCLUDE',
+            21: 'NO_FLUXMODEL',
         }
         
         # Flags to exclude from coadding
-        self.mask_flags_exclude = [ 'NO_DATA', 'NO_CONTINUUM', 'BAD', 'SAT', 'CR', 'INTRP', 'BAD_FLAT', 'SUSPECT' ]
+        self.mask_flags_exclude = [ 
+            'NO_DATA',
+            'BAD',
+            'SAT',
+            'CR',
+            'INTRP',
+            'BAD_FLAT',
+            'SUSPECT',
+            'UNMASKEDNAN'
+        ]
         
         # Flags to set on coadded spectrum
-        self.mask_flag_no_data = 'NO_DATA'              # No data in pixel for any of the exposures
-        self.mask_flag_no_continuum = 'NO_CONTINUUM'    # No continuum model is available in pixel
+        self.mask_flag_no_data = 'NO_DATA'                  # No data in pixel for any of the exposures
 
         self.stacker_args = {
             'binning': 'lin',
