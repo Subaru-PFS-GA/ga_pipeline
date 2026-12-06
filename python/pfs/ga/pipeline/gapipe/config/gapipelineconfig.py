@@ -225,8 +225,7 @@ class GAPipelineConfig(RepoConfig):
                     plot_flux=True,
                     plot_flux_model=True,
                     plot_mask=True,
-                    apply_flux_corr=True,
-                    match_flux='template',
+                    apply_flux_corr=False,
                     normalize_cont=False,
                     auto_limits=True
                 ),
@@ -235,8 +234,7 @@ class GAPipelineConfig(RepoConfig):
                     plot_flux_model=False,
                     plot_mask=True,
                     plot_flux_residual=True,
-                    apply_flux_corr=True,
-                    match_flux='template',
+                    apply_flux_corr=False,
                     normalize_cont=False,
                     auto_limits=True
                 ),

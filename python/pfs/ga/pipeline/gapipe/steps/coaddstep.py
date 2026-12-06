@@ -3,10 +3,12 @@ from types import SimpleNamespace
 
 
 from pfs.ga.pfsspec.survey.pfs.datamodel import *
+from pfs.ga.pfsspec.survey.pfs.utils import merge_observations
 from pfs.ga.pfsspec.core import Physics
 from pfs.ga.pfsspec.core.obsmod.resampling import Binning
 from pfs.ga.pfsspec.core.obsmod.psf import GaussPsf, PcaPsf
 from pfs.ga.pfsspec.core.obsmod.stacking import SpectrumStacker, SpectrumStackerTrace
+from pfs.ga.pfsspec.core.obsmod.stacking import SpectrumMerger, SpectrumMergerTrace
 from pfs.ga.pfsspec.stellar.grid import ModelGrid
 from pfs.ga.pfsspec.stellar.tempfit import (
     TempFit, ModelGridTempFit,
@@ -18,11 +20,10 @@ from pfs.ga.pfsspec.survey.pfs import PfsStellarSpectrum
 from pfs.ga.pfsspec.survey.pfs.utils import *
 
 from ...common import PipelineError, PipelineStep, PipelineStepResults
-from .coaddstepmixin import CoaddStepMixin
 
 from ...setup_logger import logger
 
-class CoaddStep(PipelineStep, CoaddStepMixin):
+class CoaddStep(PipelineStep):
     def __init__(self, name=None):
         super().__init__(name)
 
@@ -45,56 +46,47 @@ class CoaddStep(PipelineStep, CoaddStepMixin):
     #region Coadd
 
     def run(self, context):       
-        input_spectra, no_data_bit, no_continuum_bit, exclude_bits, mask_flags = self.__load_spectra(context)
+        input_spectra = { arm: context.state.tempfit_spectra[arm] for arm in context.state.coadd_arms }
+
+        # Figure out the bit mask for the flags
+        for arm in input_spectra:
+            for s in input_spectra[arm]:
+                if s is not None:
+                    no_data_bit = s.get_mask_bits([ context.config.coadd.mask_flag_no_data ])
+                    exclude_bits = s.get_mask_bits(context.config.coadd.mask_flags_exclude)
+
+                    break
             
         # Stack the exposures for each arm separately
-        coadd_spectra = self.__coadd_spectra(context, input_spectra,
-                                             no_data_bit, no_continuum_bit, exclude_bits)
+        coadd_spectra = self.__coadd_spectra(
+            context, input_spectra, no_data_bit, exclude_bits)
 
         # Fit the stacked spectra with the same model as used for tempfit,
         # to get the best-fit parameters and continuum
         coadd_spectra = self.__fit_coadd_spectra(context, coadd_spectra)
 
         # Combine the single arm spectra into a single spectrum
-        merged_spectrum = self._merge_spectra(context, coadd_spectra)
-
-        self._append_metadata(context, coadd_spectra, merged_spectrum, mask_flags)
+        merged_spectrum = self.__merge_spectra(
+            context, coadd_spectra, no_data_bit, exclude_bits)
         
+        context.state.coadd_input_spectra = input_spectra
         context.state.coadd_results = SimpleNamespace(
             coadd_spectra = coadd_spectra,
             merged_spectrum = merged_spectrum,
         )
-
-        if context.trace is not None:
-            context.trace.on_coadd_finish_coadd(coadd_spectra)
         
         return PipelineStepResults(success=True, skip_remaining=False, skip_substeps=False)
 
-    def __load_spectra(self, context):
-        # Only consider the arms that we want to coadd
-        input_spectra = { arm: context.state.tempfit_spectra[arm] for arm in context.state.coadd_arms }
-        
-        # Add the extra mask flags to the spectra and then determine the mask values
-        self.__add_extra_mask_flags(input_spectra, context.config.coadd.extra_mask_flags)
-        no_data_bit, no_continuum_bit, exclude_bits, mask_flags = self._get_mask_flags(context, input_spectra)
-
-        return input_spectra, no_data_bit, no_continuum_bit, exclude_bits, mask_flags
-
-    def __add_extra_mask_flags(self, spectra, flags):
-        for arm in spectra:
-            for s in spectra[arm]:
-                if s is not None:
-                    s.mask_flags.update(flags)
-
-    def __coadd_spectra(self, context, input_spectra, no_data_bit, no_continuum_bit, exclude_bits):
+    def __coadd_spectra(self, context, input_spectra, no_data_bit, exclude_bits):
         # Initialize the stacker algorithm for each arm separately
         stackers = {}
         for arm in context.state.coadd_arms:
             if arm in input_spectra:
-                stackers[arm] = self.__init_stacker(context,
-                                                    arm,
-                                                    no_data_bit=no_data_bit,
-                                                    exclude_bits=exclude_bits)
+                stackers[arm] = self.__init_stacker(
+                    context,
+                    arm,
+                    no_data_bit=no_data_bit,
+                    exclude_bits=exclude_bits)
 
         # TODO: when working with pfsMerged files, verify that errors are properly taken into account
         #       and correct weighting with the errors is done by the stacker
@@ -104,6 +96,8 @@ class CoaddStep(PipelineStep, CoaddStepMixin):
         for arm, stacker in stackers.items():
             spec = stacker.stack([s for s in input_spectra[arm] if s is not None])
             coadd_spectra[arm] = [spec]
+
+        context.state.coadd_stackers = stackers
 
         return coadd_spectra
 
@@ -132,7 +126,9 @@ class CoaddStep(PipelineStep, CoaddStepMixin):
         tempfit.init_correction_models(tempfit_state.pp_spec, force=True)
         tempfit.init_extinction_curves(tempfit_state.pp_spec, force=True)
 
-        # Append the flux correction model to the coadded spectra
+        # Append the model to the coadd spectrum. Flux corrections are not
+        # appended because they must evaluate to close to 1 since the spectra
+        # are already corrected before stacking.
         coadd_spectra, _ = tempfit.append_corrections_and_templates(
             tempfit_state,
             coadd_spectra, None,
@@ -140,9 +136,11 @@ class CoaddStep(PipelineStep, CoaddStepMixin):
             context.state.tempfit_results.params_fit,
             a_fit=None,
             match='template',
+            append_correction=True,
             apply_correction=True,
         )
 
+        # Update spectrum metadata
         for arm in coadd_spectra:
             for s in coadd_spectra[arm]:
                 if s is not None:
@@ -152,10 +150,40 @@ class CoaddStep(PipelineStep, CoaddStepMixin):
                         context.state.tempfit_results.rv_err
                     )
 
+        # Figure out the mask bits
+        mask_bits_tempfit_exclude = 0
+        mask_bits_no_flux_model = 0
+        for arm in coadd_spectra:
+            for s in coadd_spectra[arm]:
+                if s is not None:
+                    mask_bits_tempfit_exclude = s.get_mask_bits([ context.config.tempfit.mask_flag_tempfit_exclude])
+                    mask_bits_no_flux_model = s.get_mask_bits([ context.config.tempfit.mask_flag_no_flux_model])
+                    break
+
+        # TODO: review this because pp_spec and pp_temp are the single-exposure ones
+
+        # for arm, ei, mi, spec in context.state.tempfit.enumerate_spectra(
+        #     coadd_spectra,
+        #     per_arm=False, per_exp=False,
+        #     include_none=False,
+        #     include_masked=False,
+        #     mask_bits=context.state.tempfit.mask_bits
+        # ):
+
+        #     # Set the mask bit for pixels excluded from template fitting
+        #     context.state.tempfit.append_mask(
+        #         spec,
+        #         context.state.tempfit_state.pp_spec[arm][ei].mask,
+        #         mask_bits=mask_bits_tempfit_exclude)
+
+        #     # Set the mask bit based on the template as well
+        #     context.state.tempfit.append_mask(
+        #         spec,
+        #         context.state.tempfit_state.pp_temp[arm][ei].mask,
+        #         mask_bits=mask_bits_no_flux_model)
+
         context.state.coadd_tempfit_state = tempfit_state
         context.state.coadd_tempfit_results = ModelGridTempFitResults.from_state(tempfit_state)
-
-        # TODO: call the trace hook at this point but from the stacker class
 
         return coadd_spectra
 
@@ -180,11 +208,27 @@ class CoaddStep(PipelineStep, CoaddStepMixin):
 
         return trace
     
-    def __init_stacker(self,
-                       context,
-                       arm,
-                       no_data_bit=1,
-                       exclude_bits=0):
+    def __init_stacker(
+        self,
+        context,
+        arm,
+        no_data_bit,
+        exclude_bits,
+    ):
+        """
+        Initialize a spectrum stacker object for the given arm.
+
+        Arguments:
+        ----------
+        context : pipeline context
+            Pipeline context containing configuration and state.
+        arm : str
+            Arm identifier used to select the SNR calculator and mask flags.
+        no_data_bit : int, optional
+            Set this bit for pixels with no coverage.
+        exclude_bits : int, optional
+            Exclude pixels with any of these mask bits set.
+        """
 
         # Initialize the stacker object
         trace = self.__init_stacker_trace(context, arm)
@@ -198,13 +242,81 @@ class CoaddStep(PipelineStep, CoaddStepMixin):
 
         return stacker
 
-    def _init_merger(self, context,
-                       no_data_bit=1,
-                       exclude_bits=0):
+    def __merge_spectra(self, context, coadd_spectra, no_data_bit, exclude_bits):
+        # Merge the single arm spectra into a single spectrum
+        # TODO: Now we assume that there is no overlap between the arms
+        #       If we want to process observations with overlapping arms, we need to modify this
+        merger = self.__init_merger(context, no_data_bit, exclude_bits)
+        merged_spectrum = merger.merge(coadd_spectra)
+
+        # TODO: sky? covar? covar2? - these are required for a valid PfsFiberArray
+        # TODO: these should go into the stacker class
+        merged_spectrum.sky = np.zeros(merged_spectrum.wave.shape)
+        merged_spectrum.covar = np.zeros((3,) + merged_spectrum.wave.shape)
+        merged_spectrum.covar[1, :] = merged_spectrum.flux_err**2
+        merged_spectrum.covar2 = np.zeros((1, 1), dtype=np.float32)
+
+        # Update spectrum metadata
+        merged_spectrum.ext = context.state.tempfit_results.params_fit.get('ebv', None)
+        merged_spectrum.redshift, merged_spectrum.redshift_err = Physics.vel_to_z(
+            context.state.tempfit_results.rv_fit,
+            context.state.tempfit_results.rv_err
+        )
+
+        # Figure out the mask bits
+        mask_bits_tempfit_exclude = 0
+        mask_bits_no_flux_model = 0
+        for arm in coadd_spectra:
+            for s in coadd_spectra[arm]:
+                if s is not None:
+                    mask_bits_tempfit_exclude = s.get_mask_bits([ context.config.tempfit.mask_flag_tempfit_exclude])
+                    mask_bits_no_flux_model = s.get_mask_bits([ context.config.tempfit.mask_flag_no_flux_model])
+                    break
+
+        # context.state.tempfit.append_mask(
+        #     merged_spectrum,
+        #     context.state.tempfit_state.pp_spec[arm][ei].mask,
+        #     mask_bits=mask_bits_tempfit_exclude)
+
+        # # Set the mask bit based on the template as well
+        # context.state.tempfit.append_mask(
+        #     merged_spectrum,
+        #     context.state.tempfit_state.pp_temp[arm][ei].mask,
+        #     mask_bits=mask_bits_no_flux_model)
+
+        context.state.coadd_merger = merger
+
+        return merged_spectrum
+
+    def __init_merger_trace(self, context, arm=None):
+        """
+        Initialize the trace object if tracing is enabled for the pipeline
+        """
+
+        if context.trace is not None:
+            trace = SpectrumMergerTrace(id=context.id)
+            trace.init_from_args(None, None, context.config.coadd.trace_args)
+            if arm is not None:
+                id = f'{context.id}-{arm}'
+            else:
+                id = context.id
+            trace.update(figdir=context.trace.figdir, logdir=context.trace.logdir, id=id)
+
+            # Set the figure output file format
+            trace.figure_formats = context.trace.figure_formats
+        else:
+            trace = None
+
+        return trace
+
+    def __init_merger(
+            self, context,
+            no_data_bit,
+            exclude_bits):
 
         # Initialize the stacker object
-        trace = self.__init_stacker_trace(context)
-        stacker = SpectrumStacker(trace)
+        trace = self.__init_merger_trace(context)
+        stacker = SpectrumMerger(trace)
         stacker.spectrum_type = PfsStellarSpectrum
         stacker.mask_no_data_bit = no_data_bit
         stacker.mask_exclude_bits = exclude_bits
@@ -212,6 +324,32 @@ class CoaddStep(PipelineStep, CoaddStepMixin):
 
         return stacker
     
+    #endregion
+    #region Finish
+
+    def finish(self, context):
+
+        input_spectra = context.state.coadd_input_spectra
+        coadd_spectra = context.state.coadd_results.coadd_spectra
+        merged_spectrum = context.state.coadd_results.merged_spectrum
+
+        # Copy target, observations and mask flags from the input spectra
+        target, observations, mask_flags = context.pipeline.collect_spectra_metadata(input_spectra)
+        context.pipeline.append_spectra_metadata(coadd_spectra, target=target, observations=observations, mask_flags=mask_flags)
+        
+        merged_observations = merge_observations(list(observations.values()))
+        context.pipeline.append_spectrum_metadata(merged_spectrum, target=target, observations=merged_observations, mask_flags=mask_flags)
+
+        # Add the extra mask flags to the spectra and then determine the mask values
+        context.pipeline.add_spectra_extra_mask_flags(coadd_spectra, context.config.coadd.mask_flags_extra)
+        context.pipeline.add_spectrum_extra_mask_flags(merged_spectrum, context.config.coadd.mask_flags_extra)
+
+        if context.trace is not None:
+            context.trace.on_coadd_finish_stack(coadd_spectra)
+            context.trace.on_coadd_finish_merge(merged_spectrum)
+
+        return PipelineStepResults(success=True, skip_remaining=False, skip_substeps=False)
+
     #endregion
     #region Cleanup
     
