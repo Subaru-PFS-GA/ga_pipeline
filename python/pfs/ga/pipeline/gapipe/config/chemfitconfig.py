@@ -26,11 +26,6 @@ class ChemfitConfig(Config):
         # List of arms to attempt to fit
         self.fit_arms = [ 'b', 'm' ]
 
-        # Additional flags to be defined on coadded spectrum.
-        self.extra_mask_flags = {
-            21: 'NO_LINEMODEL'
-        }
-
         # Fit the continuum-normalized spectrum
         self.normalize_continuum = True
 
@@ -52,12 +47,16 @@ class ChemfitConfig(Config):
         
         # Preload model grids into memory (requires large memory, not worth it)
         self.model_grid_preload = False
-        
-        # Only fit if there's enough non-masked pixels, otherwise skip
-        self.min_unmasked_pixels = 3000  
+
+        # Additional flags to be defined on chem-fitted spectrum.
+        self.mask_flags_extra = {
+            22: 'NO_LINEMODEL'
+        }
+
+        self.mask_flag_no_line_model = 'NO_LINEMODEL'        # No model is available in pixel
 
         # Flags to treat as masked pixel, combined with logical or.
-        self.mask_flags = [
+        self.mask_flags_exclude = [
             'BAD',
             'BAD_FIBERTRACE',
             'BAD_FLAT',
@@ -76,6 +75,26 @@ class ChemfitConfig(Config):
             'SUSPECT',
             'UNMASKEDNAN'
         ]
+
+        # Flags to set on chem-fitted spectrum
+        self.mask_flag_no_data = 'NO_DATA'                  # No data in pixel for any of the exposures
+
+        # Only fit if there's enough non-masked pixels, otherwise skip
+        self.min_unmasked_pixels = 3000
+
+        self.stacker_args = {
+            'binning': 'lin',
+            'binsize': 0.5,                             # Angstroms
+            'normalize_cont': True,
+            'apply_flux_corr': True,
+        }
+
+        self.trace_args = {
+            'plot_level': 1,
+            'plot_input': None,
+            'plot_stack': None,
+            'plot_merged': None,
+        }
 
         # Additional chemfit settings
         # These are merged into the default settings defined in

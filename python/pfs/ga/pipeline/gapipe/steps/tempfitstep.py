@@ -684,15 +684,19 @@ class TempFitStep(PipelineStep):
         # Configure the mask bits to be used by the template fitting models
         # Bit values for flags are defined in spectra. Get bits from first available spectrum.
         # Assume all spectra have the same bit definitions
-        mask_bits_tempfit_exclude = 0
-        mask_bits_no_flux_model = 0
-        for arm in context.state.tempfit_spectra:
-            for s in context.state.tempfit_spectra[arm]:
-                if s is not None:
-                    mask_bits_tempfit_exclude = s.get_mask_bits([ context.config.tempfit.mask_flag_tempfit_exclude])
-                    mask_bits_no_flux_model = s.get_mask_bits([ context.config.tempfit.mask_flag_no_flux_model])
-                    break
+        context.state.tempfit_mask_bits_exclude = context.pipeline.get_mask_bits(
+            context.state.tempfit_spectra,
+            [ context.config.tempfit.mask_flag_tempfit_exclude ]
+        )
 
+        context.state.tempfit_mask_bits_no_flux_model = context.pipeline.get_mask_bits(
+            context.state.tempfit_spectra,
+            [ context.config.tempfit.mask_flag_no_flux_model ]
+        )
+
+        # Set the new mask bits of the temp-fitted spectra. The two bits are:
+        # - pixels excluded from template fitting
+        # - pixels with no flux model
         for arm, ei, mi, spec in context.state.tempfit.enumerate_spectra(
             context.state.tempfit_spectra,
             per_arm=False, per_exp=False,
@@ -702,16 +706,14 @@ class TempFitStep(PipelineStep):
         ):
 
             # Set the mask bit for pixels excluded from template fitting
-            context.state.tempfit.append_mask(
-                spec,
+            spec.append_mask(
                 context.state.tempfit_state.pp_spec[arm][ei].mask,
-                mask_bits=mask_bits_tempfit_exclude)
+                mask_bits=context.state.tempfit_mask_bits_exclude)
 
             # Set the mask bit based on the template as well
-            context.state.tempfit.append_mask(
-                spec,
+            spec.append_mask(
                 context.state.tempfit_state.pp_temp[arm][ei].mask,
-                mask_bits=mask_bits_no_flux_model)
+                mask_bits=context.state.tempfit_mask_bits_no_flux_model)
 
         if context.trace is not None:
             context.trace.on_tempfit_finish_fit(context.state.tempfit_spectra)

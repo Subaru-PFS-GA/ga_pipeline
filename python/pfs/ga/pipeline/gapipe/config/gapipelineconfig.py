@@ -239,6 +239,27 @@ class GAPipelineConfig(RepoConfig):
                     auto_limits=True
                 ),
             },
+            'plot_merged': None,
+            'plot_merged_spec': {
+                # Default plots of Merged results
+                'pfsGA-merged-best-full-{id}': dict(
+                    plot_flux=True,
+                    plot_flux_model=True,
+                    plot_mask=True,
+                    apply_flux_corr=False,
+                    normalize_cont=False,
+                    auto_limits=True
+                ),
+                'pfsGA-merged-residuals-{id}': dict(
+                    plot_flux=False,
+                    plot_flux_model=False,
+                    plot_mask=True,
+                    plot_flux_residual=True,
+                    apply_flux_corr=False,
+                    normalize_cont=False,
+                    auto_limits=True
+                ),
+            },
             **self.trace_args
         }
 

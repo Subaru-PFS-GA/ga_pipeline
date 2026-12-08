@@ -893,6 +893,40 @@ class GAPipeline(Pipeline):
 
         return spectra
 
+    #region Masks
+
+    def get_mask_bits(self, spectra, mask_flags, arm=None):
+        """
+        Get the mask bits matching the flags. Assume all spectra define the same
+        bits so return them from the very first spectrum.
+
+        Parameters:
+        -----------
+        spectra : dict of list
+            Spectra grouped by arm.
+        mask_flags : list or list of list
+            Mask flags to match.
+        arm : str, optional
+            Arm to get the mask bits from. If None, use the first arm.
+
+        Returns:
+        --------
+        dict
+            Mask bits matching the flags.
+        """
+
+        # Figure out if mask_flags is a single list or list of lists
+        if mask_flags is None:
+            return None
+
+        for a in [ arm ] if arm is not None else spectra:
+            for s in spectra[a]:
+                if s is not None:
+                    return s.get_mask_bits(mask_flags)
+        
+        return None
+
+    #endregion
     #region Spectrum metadata
 
     def collect_spectra_metadata(self, spectra):

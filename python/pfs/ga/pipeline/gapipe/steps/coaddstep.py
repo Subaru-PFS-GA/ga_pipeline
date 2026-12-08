@@ -49,17 +49,29 @@ class CoaddStep(PipelineStep):
         input_spectra = { arm: context.state.tempfit_spectra[arm] for arm in context.state.coadd_arms }
 
         # Figure out the bit mask for the flags
-        for arm in input_spectra:
-            for s in input_spectra[arm]:
-                if s is not None:
-                    no_data_bit = s.get_mask_bits([ context.config.coadd.mask_flag_no_data ])
-                    exclude_bits = s.get_mask_bits(context.config.coadd.mask_flags_exclude)
+        context.state.coadd_mask_bits_no_data = context.pipeline.get_mask_bits(
+            input_spectra,
+            [ context.config.coadd.mask_flag_no_data ]
+        )
+        context.state.coadd_mask_bits_exclude = context.pipeline.get_mask_bits(
+            input_spectra,
+            context.config.coadd.mask_flags_exclude
+        )
 
-                    break
+        # Reset some mask bits before coadding so that they don't affect the coadd
+        for arm in input_spectra:
+            for spec in input_spectra[arm]:
+                if spec is not None:
+                    spec.reset_mask(mask_bits=context.state.tempfit_mask_bits_exclude)
+                    spec.reset_mask(mask_bits=context.state.coadd_mask_bits_no_data)
             
         # Stack the exposures for each arm separately
         coadd_spectra = self.__coadd_spectra(
-            context, input_spectra, no_data_bit, exclude_bits)
+            context,
+            input_spectra,
+            context.state.coadd_mask_bits_no_data,
+            context.state.coadd_mask_bits_exclude
+        )
 
         # Fit the stacked spectra with the same model as used for tempfit,
         # to get the best-fit parameters and continuum
@@ -67,7 +79,11 @@ class CoaddStep(PipelineStep):
 
         # Combine the single arm spectra into a single spectrum
         merged_spectrum = self.__merge_spectra(
-            context, coadd_spectra, no_data_bit, exclude_bits)
+            context,
+            coadd_spectra,
+            context.state.coadd_mask_bits_no_data,
+            context.state.coadd_mask_bits_exclude
+        )
         
         context.state.coadd_input_spectra = input_spectra
         context.state.coadd_results = SimpleNamespace(
@@ -150,37 +166,26 @@ class CoaddStep(PipelineStep):
                         context.state.tempfit_results.rv_err
                     )
 
-        # Figure out the mask bits
-        mask_bits_tempfit_exclude = 0
-        mask_bits_no_flux_model = 0
-        for arm in coadd_spectra:
-            for s in coadd_spectra[arm]:
-                if s is not None:
-                    mask_bits_tempfit_exclude = s.get_mask_bits([ context.config.tempfit.mask_flag_tempfit_exclude])
-                    mask_bits_no_flux_model = s.get_mask_bits([ context.config.tempfit.mask_flag_no_flux_model])
-                    break
+        # Set the new mask bits of the temp-fitted spectra. The two bits are:
+        # - pixels excluded from template fitting
+        # - pixels with no flux model
+        for arm, ei, mi, spec in context.state.tempfit.enumerate_spectra(
+            coadd_spectra,
+            per_arm=False, per_exp=False,
+            include_none=False,
+            include_masked=False,
+            mask_bits=context.state.tempfit.mask_bits
+        ):
 
-        # TODO: review this because pp_spec and pp_temp are the single-exposure ones
+            # Set the mask bit for pixels excluded from template fitting
+            spec.append_mask(
+                tempfit_state.pp_spec[arm][ei].mask,
+                mask_bits=context.state.tempfit_mask_bits_exclude)
 
-        # for arm, ei, mi, spec in context.state.tempfit.enumerate_spectra(
-        #     coadd_spectra,
-        #     per_arm=False, per_exp=False,
-        #     include_none=False,
-        #     include_masked=False,
-        #     mask_bits=context.state.tempfit.mask_bits
-        # ):
-
-        #     # Set the mask bit for pixels excluded from template fitting
-        #     context.state.tempfit.append_mask(
-        #         spec,
-        #         context.state.tempfit_state.pp_spec[arm][ei].mask,
-        #         mask_bits=mask_bits_tempfit_exclude)
-
-        #     # Set the mask bit based on the template as well
-        #     context.state.tempfit.append_mask(
-        #         spec,
-        #         context.state.tempfit_state.pp_temp[arm][ei].mask,
-        #         mask_bits=mask_bits_no_flux_model)
+            # Set the mask bit based on the template as well
+            spec.append_mask(
+                tempfit_state.pp_temp[arm][ei].mask,
+                mask_bits=context.state.tempfit_mask_bits_no_flux_model)
 
         context.state.coadd_tempfit_state = tempfit_state
         context.state.coadd_tempfit_results = ModelGridTempFitResults.from_state(tempfit_state)
