@@ -77,6 +77,7 @@ class LocalFitWrapper(LocalFit):
         # Process the template to match the observations. We use chemfit_spectra
         # as the input spectra instead of tempfit_state.pp_spec because chemfit_spectra
         # are already in air.
+        # NOTE: this call ignores detector_wl and uses the wave grid from chemfit_spectra
         self.tempfit.cache_templates = False
         self.tempfit.push_down_convolution = False
         pp_temp = self.tempfit.preprocess_templates(

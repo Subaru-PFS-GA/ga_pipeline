@@ -32,27 +32,26 @@ class ChemfitConfig(Config):
         # Require all arms to run fit
         self.require_all_arms = True
 
-        # Template grid path, str or dict, use {arm} for wildcard
-        self.model_grid_path = None
+        # Settings to use localfit with BasicATLAS
+        # self.use_kurucz_torch = False
+        # self.use_air_wavelength = True
+        # self.model_resolution = 300000
         
-        # Model grid resolution, float or dict, use {arm} for wildcard
-        self.model_grid_resolution = None
+        # Settings to use localfit with Kurucz-torch
+        self.use_kurucz_torch = True
+        self.use_air_wavelength = False
+        self.model_resolution = 15000
 
-        # Extra arguments to model grid, such as parameter limits
-        self.model_grid_args = None
-        
-        # Memory map model grid files (only on supported file systems)
-        # Only works with uncompressed HDF5 files, falls back to lazy-loading if mmap fails
-        self.model_grid_mmap = True
-        
-        # Preload model grids into memory (requires large memory, not worth it)
-        self.model_grid_preload = False
+        # Model grid resolution, float or dict, use {arm} for wildcard
+        self.model_resolution = 15000
 
         # Additional flags to be defined on chem-fitted spectrum.
         self.mask_flags_extra = {
-            22: 'NO_LINEMODEL'
+            22: 'CHEMFIT_EXCLUDE',
+            23: 'NO_LINEMODEL'
         }
-
+        
+        self.mask_flag_chemfit_exclude = 'CHEMFIT_EXCLUDE'  # Exclude pixel from chemfit
         self.mask_flag_no_line_model = 'NO_LINEMODEL'        # No model is available in pixel
 
         # Flags to treat as masked pixel, combined with logical or.
