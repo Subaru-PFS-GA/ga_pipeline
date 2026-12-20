@@ -295,6 +295,57 @@ S25B-OT02  2025-09     run24  0x100000100000000        M31 E0
            2026-03     run27     --- unsuccessful run due to weather ---
 ```
 
+GA visits regularly re-reduces for 2d pipeline performance evaluation:
+
+Find them with
+
+    $ grep -hrE '145937|145938' runs/202?-??/obslog/*.csv | awk -F ',' '{print $1 "\t" $3 "\t" $4}'
+
+```
+[dSphs]
+123313  SSP_GA_umi_S0P01V09                     2025-04-01 04:43:52.692179
+123539  SSP_GA_umi_S0P01V11                     2025-04-03 05:02:52.811824
+123538  SSP_GA_umi_S0P01V11                     2025-04-03 04:54:08.151997
+123537  SSP_GA_umi_S0P01V11                     2025-04-03 04:45:22.607310
+123536  SSP_GA_umi_S0P01V11                     2025-04-03 04:36:38.802694
+123533  SSP_GA_umi_S0P00V05                     2025-04-03 04:15:27.926256
+123532  SSP_GA_umi_S0P00V05                     2025-04-03 04:06:42.792270
+123531  SSP_GA_umi_S0P00V05                     2025-04-03 03:58:00.122686
+128593  SSP_GA_umi_S0P00V01                     2025-06-27 22:14:01.232359
+128729  SSP_GA_umi_S0P00V05                     2025-06-28 22:10:36.084605
+128982  SSP_GA_umi_S0P01V11                     2025-06-30 23:29:03.955340
+128981  SSP_GA_umi_S0P01V11                     2025-06-30 23:12:47.444514
+128979  SSP_GA_umi_S0P01V10                     2025-06-30 22:52:25.029390
+128978  SSP_GA_umi_S0P01V10                     2025-06-30 22:36:06.635953
+128976  SSP_GA_umi_S0P01V09                     2025-06-30 22:15:26.187209
+
+[crosscalib]
+145938  SSP_GA_crosscalib_ra336_decm12_P00V00   2026-07-14 04:41:56.574905
+145937  SSP_GA_crosscalib_ra336_decm12_P00V00   2026-07-14 04:38:06.698097
+
+[DESI]
+126675  SSP_GA_outerdisk_l90_b29_faint_P00V02   2025-05-30 02:53:07.125217
+126674  SSP_GA_outerdisk_l90_b29_faint_P00V02   2025-05-30 02:36:52.564160
+126672  SSP_GA_outerdisk_l90_b29_faint_P00V01   2025-05-30 02:15:55.216824
+126671  SSP_GA_outerdisk_l90_b29_faint_P00V01   2025-05-30 01:59:38.730765
+126669  SSP_GA_outerdisk_l90_b29_faint_P00V00   2025-05-30 01:38:42.820465
+126668  SSP_GA_outerdisk_l90_b29_faint_P00V00   2025-05-30 01:22:26.628674
+
+[M31]
+131439  SSP_GA_m31_E0_S0P02V02R00               2025-09-23 02:06:47.740402
+131437  SSP_GA_m31_GSS0_S0P00V00R09             2025-09-23 01:46:59.725593
+134821  SSP_GA_m31_E0_S0P01V01R07               2025-11-24 21:58:51.977565
+150546  SSP_GA_m31_S0P02V29                     2026-09-14 03:46:13.990367
+```
+
+Mapping betweeen M31 field names:
+
+S0P00 → GSS_2
+S0P01 → GSS_3
+S0P02 → GSS_4
+S0P03 → GSS_5
+S0P04 → GSS_6
+
 Test the configuration by activating GAPIPE and running `gapipe-repo`:
 
     $ cd $GAPIPE_ROOT
