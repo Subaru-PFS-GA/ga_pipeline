@@ -155,6 +155,10 @@ GAPIPE_GARUN="$GAPIPE_GARUN"
 GAPIPE_OBSLOGDIR="$GAPIPE_OBSLOGDIR"
 GAPIPE_TARGETINGDIR="$GAPIPE_TARGETINGDIR"
 
+KURUCZ_ROOT="$KURUCZ_ROOT"
+KURUCZ_CONDAPATH="$KURUCZ_CONDAPATH"
+KURUCZ_CONDAENV="$KURUCZ_CONDAENV"
+
 PFSSP_TOKEN="$PFSSP_TOKEN"
 
 BUTLER_CONFIGDIR="$BUTLER_CONFIGDIR"
@@ -207,3 +211,30 @@ function gapipe-catalog() {
     `realpath ./bin/wrap` "-m pfs.ga.pipeline.scripts.catalog.catalogscript" "$@"
 }
 export -f gapipe-catalog
+
+# Init Kurucz-torch environment
+function kurucz-init() {
+    source "$KURUCZ_CONDAPATH/bin/activate" "$KURUCZ_CONDAENV"
+    echo "Kurucz-torch environment initialized"
+}
+export -f kurucz-init
+
+# Kurucz-torch broker process
+function kurucz-broker() {
+    config=$(realpath ./configs/kurucz-torch/volta04)
+    pushd "${KURUCZ_ROOT}" > /dev/null
+    echo "Starting Kurucz-torch broker..."
+    ./bin/kurucz-broker start --config "$config/common.yaml" "$config/broker.yaml"
+    popd > /dev/null
+}
+export -f kurucz-broker
+
+# Kurucz-torch worker process
+function kurucz-worker() {
+    config=$(realpath ./configs/kurucz-torch/volta04)
+    pushd "${KURUCZ_ROOT}" > /dev/null
+    echo "Starting Kurucz-torch worker..."
+    ./bin/kurucz-worker start --config "$config/common.yaml" "$config/worker.yaml"
+    popd > /dev/null
+}
+export -f kurucz-worker
