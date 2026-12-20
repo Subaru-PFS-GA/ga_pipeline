@@ -76,13 +76,14 @@ class ConfigureScript(PipelineScript, Progress):
     def prepare(self):
         super().prepare()
 
+        # Override logging directory to use the same as the pipeline workdir,
+        # unless the log file is set from the command-line.
+        self._set_log_file_to_workdir()
+
     def run(self):
         """
         Find all the pfsSingle or pfsConfig files that match the filters and generate a config file for each.
         """
-
-        # Override logging directory to use the same as the pipeline workdir
-        self._set_log_file_to_workdir()
 
         # Log the resolved variables for each repository to make sure they are correct
         self._log_repo_variables()
