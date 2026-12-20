@@ -31,7 +31,7 @@ class TempFitConfig(Config):
         Fit the photometry in addition to the spectra.
     filter_cutoff: float
         Broadband filter throughput cut-off to use when calculating synthetic magnitudes.
-    mask_flags: list of str
+    mask_flags_exclude: list of str
         List of flags to treat as masked pixels. Combined with logical or.
     min_unmasked_pixels: int
         Minimum number of unmasked pixels required to run the fitting.
@@ -75,6 +75,13 @@ class TempFitConfig(Config):
         # Preload model grids into memory (requires large memory, not worth it)
         self.model_grid_preload = False
 
+        # Template grid for calculating synthetic magnitudes when fitting photometry
+        # and the model grids for the spectroscope arms are not broad enough.
+        self.synthmag_grid_path = None
+        self.synthmag_grid_args = None
+        self.synthmag_grid_mmap = True
+        self.synthmag_grid_preload = False
+
         # Line spread function path, use {arm} for wildcard
         self.psf_path = None
         
@@ -84,11 +91,18 @@ class TempFitConfig(Config):
         # Broadband filter throughput cut-off to use when calculating synthetic magnitudes
         self.filter_cutoff = 1e-3
 
-        # Only fit if there's enough non-masked pixels, otherwise skip
-        self.min_unmasked_pixels = 3000           
+        # Additional flags to be defined on the spectra.
+        self.mask_flags_extra = {
+            20: 'TEMPFIT_EXCLUDE',
+            21: 'NO_FLUXMODEL',
+        }
+
+        # Flags to set on coadded spectrum
+        self.mask_flag_tempfit_exclude = 'TEMPFIT_EXCLUDE'   # Exclude pixel from template fitting
+        self.mask_flag_no_flux_model = 'NO_FLUXMODEL'        # No model is available in pixel
 
         # Flags to treat as masked pixel, combined with logical or.
-        self.mask_flags = [
+        self.mask_flags_exclude = [
             'BAD',
             'BAD_FIBERTRACE',
             'BAD_FLAT',
@@ -107,6 +121,9 @@ class TempFitConfig(Config):
             'SUSPECT',
             'UNMASKEDNAN'
         ]
+
+        # Only fit if there's enough non-masked pixels, otherwise skip
+        self.min_unmasked_pixels = 3000
 
         self.required_products = [ ]
         self.correction_model = None

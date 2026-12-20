@@ -31,6 +31,8 @@ class GAPipelineTrace(PipelineTrace, SpectrumTrace):
         self.plot_tempfit_spec = {}
         self.plot_coadd = None                  # Plot the best fit template and residuals after Coadd
         self.plot_coadd_spec = {}
+        self.plot_merged = None
+        self.plot_merged_spec = {}
         self.plot_normed = None
         self.plot_normed_spec = {}
         self.plot_chemfit = None
@@ -70,6 +72,8 @@ class GAPipelineTrace(PipelineTrace, SpectrumTrace):
         self.plot_tempfit_spec = get_arg('plot_tempfit_spec', self.plot_tempfit_spec, args)
         self.plot_coadd = get_arg('plot_coadd', self.plot_coadd, args)
         self.plot_coadd_spec = get_arg('plot_coadd_spec', self.plot_coadd_spec, args)
+        self.plot_merged = get_arg('plot_merged', self.plot_merged, args)
+        self.plot_merged_spec = get_arg('plot_merged_spec', self.plot_merged_spec, args)
         self.plot_normed = get_arg('plot_normed', self.plot_normed, args)
         self.plot_normed_spec = get_arg('plot_normed_spec', self.plot_normed_spec, args)
         self.plot_chemfit = get_arg('plot_chemfit', self.plot_chemfit, args)
@@ -85,7 +89,7 @@ class GAPipelineTrace(PipelineTrace, SpectrumTrace):
                 self._plot_spectra(key, spectra,
                                    title='Tempfit input spectra - {id}',
                                    options=SpectrumPlotOptions(**options),
-                                   nrows=6, ncols=1,
+                                   nrows=5, ncols=1,
                                    page_options=dict(
                                        page_size=(8.0, 11.0),
                                        margins=(0.5, 0.5, 1.0, 0.5),
@@ -113,7 +117,7 @@ class GAPipelineTrace(PipelineTrace, SpectrumTrace):
             
             self.flush_figures()
 
-    def on_coadd_finish_coadd(self, spectra):
+    def on_coadd_finish_stack(self, spectra):
         """Fired when the coadding of spectra is finished."""
 
         if self.plot_coadd is None and self.plot_level >= Trace.PLOT_LEVEL_INFO \
@@ -125,6 +129,25 @@ class GAPipelineTrace(PipelineTrace, SpectrumTrace):
                                    title='Coadded spectrum - {id}',
                                    options=SpectrumPlotOptions(**options),
                                    nrows=1, ncols=1)
+            
+            self.flush_figures()
+
+    def on_coadd_finish_merge(self, spectrum):
+        """Fired when merging coadded spectra is finished."""
+
+        if self.plot_merged is None and self.plot_level >= Trace.PLOT_LEVEL_INFO \
+            or self.plot_merged:
+
+            # Plot the final results based on the configuration settings
+            for key, options in self.plot_merged_spec.items():
+                self._plot_spectrum(
+                    key, 
+                    arm='all',
+                    spectrum=spectrum,
+                    title='Merged spectrum - {id}',
+                    options=SpectrumPlotOptions(**options),
+                    nrows=1, ncols=1
+                )
             
             self.flush_figures()
 
