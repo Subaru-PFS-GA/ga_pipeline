@@ -59,7 +59,8 @@ class CatalogScript(PipelineScript, Progress):
     def prepare(self):
         super().prepare()
 
-        # Override logging directory to use the same as the pipeline workdir
+        # Override logging directory to use the same as the pipeline workdir,
+        # unless the log file is set from the command-line.
         self._set_log_file_to_workdir()
 
     def run(self):

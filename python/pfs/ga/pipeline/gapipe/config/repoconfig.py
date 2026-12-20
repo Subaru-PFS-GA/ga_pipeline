@@ -18,10 +18,9 @@ class RepoConfig(PipelineConfig):
         self.garundir = self._get_env('GAPIPE_GARUNDIR')            # Directory for the GA data processing run
         self.garun = self._get_env('GAPIPE_GARUN')                  # Name of GA data processing run
 
-        # Directory of the Butler configuration
-        self.butlerconfigdir = self._get_env('BUTLER_CONFIGDIR')
-        # Colon-separated list of Butler collections to use
-        self.butlercollections = self._get_env('BUTLER_COLLECTIONS')
+        self.use_butler = self._get_env('GAPIPE_USE_BUTLER') in ['1', 'true', 'True']     # Whether to use the Butler
+        self.butlerconfigdir = self._get_env('BUTLER_CONFIGDIR')        # Directory of the Butler configuration
+        self.butlercollections = self._get_env('BUTLER_COLLECTIONS')    # Colon-separated list of Butler collections to use
 
         self.ignore_missing_files = False                           # Ignore missing data files
 
@@ -47,3 +46,6 @@ class RepoConfig(PipelineConfig):
             self.configrundir = args['configrundir']
         if is_arg('configrun'):
             self.configrun = args['configrun']
+        if is_arg('use_butler'):
+            self.use_butler = args['use_butler']
+        

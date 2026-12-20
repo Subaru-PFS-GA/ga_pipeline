@@ -128,23 +128,6 @@ class PipelineScript(Script):
 
         super()._add_args()
 
-    def _init_from_args_pre_logging(self, args):
-        super()._init_from_args_pre_logging(args)
-
-        self.__use_butler = self.get_arg('use_butler', args, self.get_env('GAPIPE_USE_BUTLER', '0') in ['1', 'true', 'True'])
-        
-        self.__config_repo = self._create_config_repo()
-        self.__input_repo = self._create_input_repo()
-        self.__work_repo = self._create_work_repo()
-        self.__output_repo = self._create_output_repo()
-
-        # Force parsing the command-line arguments to set the exact location of the
-        # data repositories. This is required to write the log file to the correct
-        # work directory. These locations might be updated later in case a specific
-        # config yaml file is read that overrides the data locations.
-        self.config.init_from_args(args)
-        self._update_repo_directories(self.config)
-
     def _init_from_args(self, args):
 
         self.__plot_level = self.get_arg('plot_level', args, self.__plot_level)
@@ -157,23 +140,30 @@ class PipelineScript(Script):
             }
             self.__plot_level = level_map[self.__plot_level]
 
-        # Load the configuration
+        # Load the configuration, then override it with the command-line arguments.
+        # Precedence: command-line arguments, configuration file, environment.
         if self.is_arg('config', args):
             config_files = self.get_arg('config', args)
             self.__config.load(config_files, ignore_collisions=True)
 
-        # Override configuration with command-line arguments
         self.__config.init_from_args(args)
 
-        # Initialize the data repository, first from the configuration,
-        # then from the command-line arguments
-        
+        # The type of the repos depends on the configuration, so create them only now
+        self.__use_butler = self.__config.use_butler
+
+        self.__config_repo = self._create_config_repo()
+        self.__input_repo = self._create_input_repo()
+        self.__work_repo = self._create_work_repo()
+        self.__output_repo = self._create_output_repo()
+
+        # Initialize the repos from the command-line arguments that are specific
+        # to the repos (filters, variables) and then set the directories from the
+        # configuration, which already includes the command-line overrides.
         self._init_config_repo()
         self._init_input_repo()
         self._init_work_repo()
         self._init_output_repo()
 
-        # Update the repo directories based on the config and the command-line arguments
         self._update_repo_directories(self.__config)
 
         super()._init_from_args(args)
@@ -210,10 +200,6 @@ class PipelineScript(Script):
 
         # TODO: create different connectors here if working with
         #       data sets other than PFS
-
-        # TODO: figure out how to define the repo type in the config
-        #       the issue is that we need the repo before loading the config
-        #       in order to register the command-line arguments
 
         if self.__use_butler:
             repo = PfsGen3Repo(**self.__repo_types['butler_repo'])
@@ -255,18 +241,10 @@ class PipelineScript(Script):
 
         self.__work_repo.ignore_missing_files = self.__config.ignore_missing_files
         self.__work_repo.init_from_args(self)
-        self.__work_repo.filters.run.parse([ self.__config.run ])
-        self.__work_repo.defaults.run = self.__config.run
-        self.__work_repo.filters.garun.parse([ self.__config.garun ])
-        self.__work_repo.defaults.garun = self.__config.garun
 
     def _init_output_repo(self):
-        self.__output_repo.init_from_args(self)
-
         self.__output_repo.ignore_missing_files = self.__config.ignore_missing_files
         self.__output_repo.init_from_args(self)
-        self.__output_repo.filters.garun.parse([ self.__config.garun ])
-        self.__output_repo.defaults.garun = self.__config.garun
 
     def _update_repo_directories(self, config):
         """
@@ -277,12 +255,18 @@ class PipelineScript(Script):
         #   2. Configuration file
         #   3. Default values
 
-        if config.butlerconfigdir is not None:
-            self.__config_repo.set_variable('butlerconfigdir', config.butlerconfigdir)
-            self.__input_repo.set_variable('butlerconfigdir', config.butlerconfigdir)
-        if config.butlercollections is not None:
-            self.__config_repo.set_variable('butlercollections', config.butlercollections)
-            self.__input_repo.set_variable('butlercollections', config.butlercollections)
+        if config.use_butler:
+            if config.butlerconfigdir is not None:
+                self.__config_repo.set_variable('butlerconfigdir', config.butlerconfigdir)
+                self.__input_repo.set_variable('butlerconfigdir', config.butlerconfigdir)
+            if config.butlercollections is not None:
+                self.__config_repo.set_variable('butlercollections', config.butlercollections)
+                self.__input_repo.set_variable('butlercollections', config.butlercollections)
+        else:
+            self.__config_repo.set_variable('butlerconfigdir', None)
+            self.__input_repo.set_variable('butlerconfigdir', None)
+            self.__config_repo.set_variable('butlercollections', None)
+            self.__input_repo.set_variable('butlercollections', None)
 
         if config.datadir is not None:
             self.__config_repo.set_variable('datadir', config.datadir)
@@ -308,6 +292,7 @@ class PipelineScript(Script):
             self.__work_repo.set_variable('rundir', config.rundir)
         if config.run is not None:
             self.__work_repo.filters.run.parse([ config.run ])
+            self.__work_repo.defaults.run = config.run
         if config.garundir is not None:
             self.__work_repo.set_variable('garundir', config.garundir)
         if config.garun is not None:
@@ -329,12 +314,36 @@ class PipelineScript(Script):
                 logger.info(f'  {k}: {repo.get_resolved_variable(k)}')
 
     def _set_log_file_to_workdir(self):
-        # Override logging directory to use the same as the pipeline workdir
-        logfile = os.path.basename(self.log_file)
-        self.log_file = os.path.join(
-            self.work_repo.get_resolved_variable('datadir'),
-            self.config.garundir,
-            logfile)
+        """
+        Move the log file into the GA run directory of the work repository,
+        unless the log file is set explicitly from the command-line. Call this
+        from `prepare`, after the repositories are initialized and before the
+        log file is opened.
+        """
+
+        if self.is_arg('log_file'):
+            return
+
+        def resolve(name):
+            # Unresolved variables are returned as `$NAME`, treat them as not set
+            value = self.work_repo.get_resolved_variable(name)
+            if value is None or value == '' or '$' in value:
+                return None
+            else:
+                return value
+
+        workdir = resolve('datadir')
+        garundir = resolve('garundir')
+
+        if workdir is None:
+            raise PipelineError('Cannot determine the location of the log file because the work directory is not set. '
+                                'Set it with --workdir, in the config file or with GAPIPE_WORKDIR, or use --log-file.')
+
+        logfile = os.path.basename(self.log_file if self.log_file is not None else self._get_default_log_file())
+        if garundir is not None:
+            self.log_file = os.path.join(workdir, garundir, logfile)
+        else:
+            self.log_file = os.path.join(workdir, logfile)
 
     def _load_obs_log_files(self, obs_logs_path):
         if isinstance(obs_logs_path, str):

@@ -47,8 +47,7 @@ class RunScript(PipelineScript, Batch, Progress):
 
         # Override logging directory to use the same as the pipeline workdir,
         # unless the log file is set from the command-line.
-        if not self.is_arg('log_file'):
-            self._set_log_file_to_workdir()
+        self._set_log_file_to_workdir()
 
     def run(self):
         if self.is_batch():
