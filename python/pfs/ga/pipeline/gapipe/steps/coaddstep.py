@@ -268,15 +268,15 @@ class CoaddStep(PipelineStep):
             context.state.tempfit_results.rv_err
         )
 
-        # Figure out the mask bits
-        mask_bits_tempfit_exclude = 0
-        mask_bits_no_flux_model = 0
-        for arm in coadd_spectra:
-            for s in coadd_spectra[arm]:
-                if s is not None:
-                    mask_bits_tempfit_exclude = s.get_mask_bits([ context.config.tempfit.mask_flag_tempfit_exclude])
-                    mask_bits_no_flux_model = s.get_mask_bits([ context.config.tempfit.mask_flag_no_flux_model])
-                    break
+        # # Figure out the mask bits
+        # mask_bits_tempfit_exclude = 0
+        # mask_bits_no_flux_model = 0
+        # for arm in coadd_spectra:
+        #     for s in coadd_spectra[arm]:
+        #         if s is not None:
+        #             mask_bits_tempfit_exclude = s.get_mask_bits([ context.config.tempfit.mask_flag_tempfit_exclude])
+        #             mask_bits_no_flux_model = s.get_mask_bits([ context.config.tempfit.mask_flag_no_flux_model])
+        #             break
 
         # context.state.tempfit.append_mask(
         #     merged_spectrum,
