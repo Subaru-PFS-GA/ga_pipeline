@@ -1,0 +1,14 @@
+name: gapipe-chemfit
+line_list: @KURUCZ_LINE_LIST@
+atmosphere_grid: @KURUCZ_ATMOSPHERE_GRID@
+spectrum_options:
+  preset: modern
+  wavelength_ranges: [[350.0, 900.0]]
+  synthesis_resolution: 300000.0
+response_options:
+  elements: []
+instrument_params:
+  resolving_power: 15000.0
+  oversampling: 2.0
+instrument_options:
+  air_wavelengths: false

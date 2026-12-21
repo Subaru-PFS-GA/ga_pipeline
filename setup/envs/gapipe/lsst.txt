@@ -1,0 +1,16 @@
+# Additional conda packages installed into the conda environment of the LSST stack.
+# Installed with: conda install --override-channels -c conda-forge --file <this file>
+nbparameterise
+specutils
+git
+gitpython
+commentjson
+deprecated
+numdifftools
+ipykernel
+ipywidgets
+ipython
+ipython_genutils
+dust_extinction
+corner
+pip

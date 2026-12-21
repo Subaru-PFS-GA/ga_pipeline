@@ -1,0 +1,170 @@
+--- a/download.com
++++ b/download.com
+@@ -18,6 +18,14 @@
+     fi
+ fi
+ 
++# Line lists are downloaded and unpacked only when BASICATLAS_LINELISTS is 1 (default)
++# Set BASICATLAS_LINELISTS=0 when the line lists are supplied separately
++function download_linelist() {
++    if [[ "${BASICATLAS_LINELISTS:-1}" == "1" ]]; then
++        wget "$@"
++    fi
++}
++
+ wget -nc -nv -O data/dfsynthe_files/continua.dat  http://kurucz.harvard.edu/programs/newdf/continua.dat
+ wget -nc -nv -O data/dfsynthe_files/molecules.dat http://wwwuser.oats.inaf.it/castelli/sources/dfsynthe/molecules.dat
+ wget -nc -nv -O data/dfsynthe_files/pfiron.dat http://kurucz.harvard.edu/atoms/pf/pfiron.dat
+@@ -29,17 +37,17 @@
+ wget -nc -nv -O src/separatedf.for http://wwwuser.oats.inaf.it/castelli/sources/dfsynthe/separatedf.for
+ 
+ 
+-wget -nc -nv -O data/dfsynthe_files/diatomicsiwl.bin http://wwwuser.oats.inaf.it/castelli/linelists/diatomicsiwl.bin
++download_linelist -nc -nv -O data/dfsynthe_files/diatomicsiwl.bin http://wwwuser.oats.inaf.it/castelli/linelists/diatomicsiwl.bin
+ wget -nc -nv -O src/repackdi.for http://wwwuser.oats.inaf.it/castelli/sources/dfsynthe/repackdi.for
+-wget -nc -nv -O data/dfsynthe_files/lowlines.bin http://kurucz.harvard.edu/linelists/linescd/fclowlines.bin
++download_linelist -nc -nv -O data/dfsynthe_files/lowlines.bin http://kurucz.harvard.edu/linelists/linescd/fclowlines.bin
+ wget -nc -nv -O src/repacklow.for http://wwwuser.oats.inaf.it/castelli/sources/dfsynthe/repacklow.for
+-wget -nc -nv -O data/dfsynthe_files/highlines.bin http://kurucz.harvard.edu/linelists/linescd/fchighlines.bin
++download_linelist -nc -nv -O data/dfsynthe_files/highlines.bin http://kurucz.harvard.edu/linelists/linescd/fchighlines.bin
+ wget -nc -nv -O src/repackhi.for http://wwwuser.oats.inaf.it/castelli/sources/dfsynthe/repackhi.for
+-wget -nc -nv -O data/dfsynthe_files/tioschwenke.bin http://kurucz.harvard.edu/molecules/tio/tioschwenke.bin
++download_linelist -nc -nv -O data/dfsynthe_files/tioschwenke.bin http://kurucz.harvard.edu/molecules/tio/tioschwenke.bin
+ wget -nc -nv -O src/repacktio.for http://wwwuser.oats.inaf.it/castelli/sources/dfsynthe/repacktio.for
+-wget -nc -nv -O data/dfsynthe_files/h2ofastfix.bin http://kurucz.harvard.edu/molecules/h2o/h2ofastfix.bin
++download_linelist -nc -nv -O data/dfsynthe_files/h2ofastfix.bin http://kurucz.harvard.edu/molecules/h2o/h2ofastfix.bin
+ wget -nc -nv -O src/repackh2o.for http://wwwuser.oats.inaf.it/castelli/sources/dfsynthe/repackh2o.for
+-wget -nc -nv -O data/dfsynthe_files/nltelines.asc http://kurucz.harvard.edu/linelists/linescd/nltelines.asc
++download_linelist -nc -nv -O data/dfsynthe_files/nltelines.asc http://kurucz.harvard.edu/linelists/linescd/nltelines.asc
+ wget -nc -nv -O src/repacknlte.for http://wwwuser.oats.inaf.it/castelli/sources/dfsynthe/repacknlte.for
+ 
+ 
+@@ -53,27 +61,27 @@
+ wget -nc -nv -O src/atlas9mem.for https://wwwuser.oats.inaf.it/castelli/sources/atlas9g/atlas9mem.for
+ 
+ 
+-wget -nc -nv -O data/synthe_files/nh.asc http://kurucz.harvard.edu/linelists/linesmol/nh.asc
+-wget -nc -nv -O data/synthe_files/ohupdate.asc http://kurucz.harvard.edu/molecules/oh/ohupdate.asc
+-wget -nc -nv -O data/synthe_files/sihax.asc http://kurucz.harvard.edu/molecules/sih/sihax.asc
+-wget -nc -nv -O data/synthe_files/h2.asc http://kurucz.harvard.edu/linelists/linesmol/h2.asc
+-wget -nc -nv -O data/synthe_files/h2xx.asc http://kurucz.harvard.edu/molecules/h2/h2xx.asc
+-wget -nc -nv -O data/synthe_files/hdxx.asc http://kurucz.harvard.edu/molecules/h2/hdxx.asc
+-wget -nc -nv -O data/synthe_files/c2ax.asc http://kurucz.harvard.edu/linelists/linesmol/c2ax.asc
+-wget -nc -nv -O data/synthe_files/c2ba.asc http://kurucz.harvard.edu/linelists/linesmol/c2ba.asc
+-wget -nc -nv -O data/synthe_files/c2dabrookek.asc http://kurucz.harvard.edu/molecules/c2/c2dabrookek.asc
+-wget -nc -nv -O data/synthe_files/c2ea.asc http://kurucz.harvard.edu/linelists/linesmol/c2ea.asc
+-wget -nc -nv -O data/synthe_files/cnaxbrookek.asc http://kurucz.harvard.edu/molecules/cn/cnaxbrookek.asc
+-wget -nc -nv -O data/synthe_files/cnbxbrookek.asc http://kurucz.harvard.edu/molecules/cn/cnbxbrookek.asc
+-wget -nc -nv -O data/synthe_files/cnxx12brooke.asc http://kurucz.harvard.edu/molecules/cn/cnxx12brooke.asc
+-wget -nc -nv -O data/synthe_files/coax.asc http://kurucz.harvard.edu/molecules/co/coax.asc
+-wget -nc -nv -O data/synthe_files/coxx.asc http://kurucz.harvard.edu/linelists/linesmol/coxx.asc
+-wget -nc -nv -O data/synthe_files/sioax.asc http://kurucz.harvard.edu/linelists/linesmol/sioax.asc
+-wget -nc -nv -O data/synthe_files/sioex.asc http://kurucz.harvard.edu/linelists/linesmol/sioex.asc
+-wget -nc -nv -O data/synthe_files/sioxx.asc http://kurucz.harvard.edu/linelists/linesmol/sioxx.asc
+-wget -nc -nv -O data/synthe_files/tiototo.asc http://kurucz.harvard.edu/molecules/tio/tiototo.asc
++download_linelist -nc -nv -O data/synthe_files/nh.asc http://kurucz.harvard.edu/linelists/linesmol/nh.asc
++download_linelist -nc -nv -O data/synthe_files/ohupdate.asc http://kurucz.harvard.edu/molecules/oh/ohupdate.asc
++download_linelist -nc -nv -O data/synthe_files/sihax.asc http://kurucz.harvard.edu/molecules/sih/sihax.asc
++download_linelist -nc -nv -O data/synthe_files/h2.asc http://kurucz.harvard.edu/linelists/linesmol/h2.asc
++download_linelist -nc -nv -O data/synthe_files/h2xx.asc http://kurucz.harvard.edu/molecules/h2/h2xx.asc
++download_linelist -nc -nv -O data/synthe_files/hdxx.asc http://kurucz.harvard.edu/molecules/h2/hdxx.asc
++download_linelist -nc -nv -O data/synthe_files/c2ax.asc http://kurucz.harvard.edu/linelists/linesmol/c2ax.asc
++download_linelist -nc -nv -O data/synthe_files/c2ba.asc http://kurucz.harvard.edu/linelists/linesmol/c2ba.asc
++download_linelist -nc -nv -O data/synthe_files/c2dabrookek.asc http://kurucz.harvard.edu/molecules/c2/c2dabrookek.asc
++download_linelist -nc -nv -O data/synthe_files/c2ea.asc http://kurucz.harvard.edu/linelists/linesmol/c2ea.asc
++download_linelist -nc -nv -O data/synthe_files/cnaxbrookek.asc http://kurucz.harvard.edu/molecules/cn/cnaxbrookek.asc
++download_linelist -nc -nv -O data/synthe_files/cnbxbrookek.asc http://kurucz.harvard.edu/molecules/cn/cnbxbrookek.asc
++download_linelist -nc -nv -O data/synthe_files/cnxx12brooke.asc http://kurucz.harvard.edu/molecules/cn/cnxx12brooke.asc
++download_linelist -nc -nv -O data/synthe_files/coax.asc http://kurucz.harvard.edu/molecules/co/coax.asc
++download_linelist -nc -nv -O data/synthe_files/coxx.asc http://kurucz.harvard.edu/linelists/linesmol/coxx.asc
++download_linelist -nc -nv -O data/synthe_files/sioax.asc http://kurucz.harvard.edu/linelists/linesmol/sioax.asc
++download_linelist -nc -nv -O data/synthe_files/sioex.asc http://kurucz.harvard.edu/linelists/linesmol/sioex.asc
++download_linelist -nc -nv -O data/synthe_files/sioxx.asc http://kurucz.harvard.edu/linelists/linesmol/sioxx.asc
++download_linelist -nc -nv -O data/synthe_files/tiototo.asc http://kurucz.harvard.edu/molecules/tio/tiototo.asc
+ 
+-wget -nc -nv -O data/synthe_files/gfall08oct17.dat http://kurucz.harvard.edu/linelists/gfnew/gfall08oct17.dat
++download_linelist -nc -nv -O data/synthe_files/gfall08oct17.dat http://kurucz.harvard.edu/linelists/gfnew/gfall08oct17.dat
+ 
+ wget -nc -nv -O data/synthe_files/molecules.dat http://kurucz.harvard.edu/programs/synthe/molecules.dat
+ wget -nc -nv -O data/synthe_files/continua.dat http://kurucz.harvard.edu/programs/synthe/continua.dat
+@@ -91,5 +99,12 @@
+ wget -nc -nv -O src/spectrv.for http://wwwuser.oats.inaf.it/castelli/sources/syntheg/spectrv.for
+ 
+ 
+-cp data/linelists/*.gz data/synthe_files/
+-gzip -d data/synthe_files/*.gz
++# Unpack each line list only if missing, so that a rerun does not unpack them again
++if [[ "${BASICATLAS_LINELISTS:-1}" == "1" ]]; then
++    for linelist_gz in data/linelists/*.gz; do
++        linelist_file="data/synthe_files/$(basename "${linelist_gz}" .gz)"
++        if [[ ! -f "${linelist_file}" ]]; then
++            gzip -dc "${linelist_gz}" > "${linelist_file}.part" && mv "${linelist_file}.part" "${linelist_file}"
++        fi
++    done
++fi
+--- a/compile.com
++++ b/compile.com
+@@ -8,7 +8,8 @@
+ done
+ 
+ # Remove weak lines from the TiO linelist
+-if [ ! -f data/synthe_files/tiototo.original.asc ]; then
++# Line lists are processed only when BASICATLAS_LINELISTS is 1 (default)
++if [[ "${BASICATLAS_LINELISTS:-1}" == "1" && ! -f data/synthe_files/tiototo.original.asc ]]; then
+     python data/linelists/reduce_tio.py -2.5
+ fi
+ 
+@@ -23,37 +24,53 @@
+ ifx -o bin/kapreadts.exe src/kapreadts.for -save
+ 
+ # Repack DFSYNTHE lines
++# Line lists are processed only when BASICATLAS_LINELISTS is 1 (default)
++# Each list is repacked only if its output is missing, so that a rerun does not repack it again
++if [[ "${BASICATLAS_LINELISTS:-1}" == "1" ]]; then
+ ifx -o bin/repackdi.exe src/repackdi.for
++if [[ ! -f data/dfsynthe_files/diatomicsdf.bin ]]; then
+ ln -s data/dfsynthe_files/diatomicsiwl.bin fort.11
+ bin/repackdi.exe
+ mv fort.12 data/dfsynthe_files/diatomicsdf.bin
+ rm fort.*
++fi
+ ifx -o bin/repacklow.exe src/repacklow.for
++if [[ ! -f data/dfsynthe_files/lowlinesdf.bin ]]; then
+ ln -s data/dfsynthe_files/lowlines.bin fort.11
+ bin/repacklow.exe
+ mv fort.12 data/dfsynthe_files/lowlinesdf.bin
+ rm fort.*
++fi
+ ifx -o bin/repackhi.exe src/repackhi.for
++if [[ ! -f data/dfsynthe_files/highlinesdf.bin ]]; then
+ ln -s data/dfsynthe_files/highlines.bin fort.11
+ bin/repackhi.exe
+ mv fort.12 data/dfsynthe_files/highlinesdf.bin
+ rm fort.*
++fi
+ ifx -o bin/repacktio.exe src/repacktio.for
++if [[ ! -f data/dfsynthe_files/tiolinesdf.bin ]]; then
+ ln -s data/dfsynthe_files/tioschwenke.bin fort.11
+ bin/repacktio.exe
+ mv fort.12 data/dfsynthe_files/tiolinesdf.bin
+ rm fort.*
++fi
+ ifx -o bin/repackh2o.exe src/repackh2o.for
++if [[ ! -f data/dfsynthe_files/h2olinesdf.bin ]]; then
+ ln -s data/dfsynthe_files/h2ofastfix.bin fort.11
+ bin/repackh2o.exe
+ mv fort.12 data/dfsynthe_files/h2olinesdf.bin
+ rm fort.*
++fi
+ ifx -o bin/repacknlte.exe src/repacknlte.for
++if [[ ! -f data/dfsynthe_files/nltelinesdf.bin ]]; then
+ ln -s data/dfsynthe_files/nltelines.asc fort.11
+ bin/repacknlte.exe>repacknlte.out
+ mv fort.19 data/dfsynthe_files/nltelinesdf.bin
+ rm fort.*
+ rm repacknlte.out
++fi
++fi
+ 
+ # Patch ATLAS-9 to
+ #   (1) Save additional output in the iteration summary table

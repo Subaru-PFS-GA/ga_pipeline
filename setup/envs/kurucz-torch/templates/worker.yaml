@@ -1,0 +1,6 @@
+model_setup: model-setup.yaml
+compile_kernels: true
+warm_up_params: {T_eff: 4500.0, log_g: 1.5, M_H: -1.0, a_M: 0.3, C: 0.0}
+lease: 600.0
+max_models: 8
+request_time_limit: 600.0

@@ -1,0 +1,17 @@
+# Runtime environment of kurucz-torch with the latest torch and CUDA on conda-forge.
+# Untested, for hardware newer than the V100. Selected with --kurucz-torch-latest.
+# Installed with: conda create --override-channels -c conda-forge --file <this file>
+python
+pytorch-gpu
+cuda-cudart-dev
+numpy
+scipy
+h5py
+matplotlib
+pyyaml
+pyzmq
+threadpoolctl
+tqdm
+pytest
+ipykernel
+nbformat

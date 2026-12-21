@@ -27,20 +27,45 @@ GAPIPE_TAG="master"                             # Git tag/branch to install
 GAPIPE_PACKAGE="SOURCE"                         # Install from source instead of package
 GAPIPE_CONDA_DIR="./stack/conda"                # Conda installation directory, relative to GAPIPE_ROOT
 GAPIPE_CONDA_ENV="gapipe"                       # Conda environment name, when not using LSST
-GAPIPE_CONDA_ENV_FILE="gapipe.yaml"             # Conda environment file to install additional dependencies.
 GAPIPE_LSST=1                                   # 1 for installing on the LSST stack
+GAPIPE_BASICATLAS=1                             # 1 for installing BasicATLAS and its build environment
+GAPIPE_KURUCZ_TORCH=1                           # 1 for installing kurucz-torch and its environment
 LSST_VERSION="w.2026.14"                        # LSST version to install, if GAPIPE_LSST is set to 1
 LSST_DIR="./stack"                              # LSST installation directory, relative to GAPIPE_ROOT
 LSST_CONDA_DIR="./conda"                        # LSST conda installation directory, relative to LSST_DIR
 LSST_CONDA_ENV=""                               # LSST conda environment name, if GAPIPE_LSST is set to 1
-LSST_CONDA_ENV_FILE="lsst.yaml"                 # Conda environment file to install additional dependencies.
-LSST_PIP_REQ_FILE='lsst_requirements.txt'       # Pip requirements file for additional dependencies to install in the LSST conda environment
 PFS_PIPE2D_VERSION="w.2026.14"                  # PFS PIPE2D version to install, if GAPIPE_LSST is set to 1
 PFS_EUPS_PKGROOT="https://hscpfs.mtk.nao.ac.jp/pfs-drp-2d/Linux64"
 
-# BasicATLAS build environment setup
-ATLAS_BUILD_ENV="atlas-build"
-ATLAS_BUILD_ENV_FILE="atlas-build.yaml"
+# Conda environments. Each environment has a directory under setup/envs with
+#   conda.txt       conda packages to create the environment from (conda --file format)
+#   pip.txt         optional, pip requirements installed after the conda packages
+#   etc/conda/      optional, activation and deactivation scripts copied into the environment
+# All conda packages are installed from CONDA_CHANNEL only, ignoring the channels of .condarc.
+CONDA_CHANNEL="conda-forge"
+GAPIPE_ENV_DIR="gapipe"                         # Environment directory of gapipe, relative to setup/envs
+GAPIPE_CONDA_SPEC="conda.txt"                   # Conda packages of the standalone gapipe environment
+LSST_CONDA_SPEC="lsst.txt"                      # Conda packages added to the LSST conda environment
+
+# BasicATLAS build environment
+ATLAS_BUILD_ENV="atlas-build"                   # Conda environment name
+ATLAS_BUILD_ENV_DIR="atlas-build"               # Environment directory, relative to setup/envs
+GAPIPE_BASICATLAS_LINELISTS=1                   # 1 for downloading and processing the BasicATLAS line lists
+GAPIPE_BASICATLAS_RESTARTS=0                    # 1 for the restart grids restarts/restarts.h5 (in git) and restarts/light.h5 (Google Drive)
+BASICATLAS_PATCH="basicatlas.patch"             # Patch of the BasicATLAS scripts, in the environment directory
+BASICATLAS_RESTARTS_GDRIVE_ID="1xBhLEdUBZTjtHHg110FVH6G-rYFaPHTk"  # Google Drive file ID of restarts/light.h5
+
+# kurucz-torch environment
+KURUCZ_CONDA_ENV="kurucz-torch"                 # Conda environment name
+KURUCZ_ENV_DIR="kurucz-torch"                   # Environment directory, relative to setup/envs
+KURUCZ_TORCH_LATEST=0                           # 1 for the latest (untested) torch and CUDA instead of the pinned versions
+
+# kurucz-torch spectrum service settings written into configs/kurucz-torch/default of ga_pipeline.
+# Empty values are set after parsing the arguments, because they depend on GAPIPE_ROOT.
+# The data files are supplied separately, these are placeholders until they are installed.
+KURUCZ_LINE_LIST=""                             # Default: $GAPIPE_ROOT/data/kurucz-torch/linelist.h5
+KURUCZ_ATMOSPHERE_GRID=""                       # Default: $GAPIPE_ROOT/data/kurucz-torch/restarts/light.h5
+KURUCZ_SERVICE_TOKEN=""                         # Default: gapipe-<short host name>
 
 # Observation data locations
 # Set these variables before running the installer. This will be the default
@@ -76,6 +101,8 @@ BASICATLAS_GITHUB="Subaru-PFS-GA/BasicATLAS"
 BASICATLAS_GIT_TAG="master"
 CHEMFIT_GITHUB="Subaru-PFS-GA/ga_chemfit"
 CHEMFIT_GIT_TAG="u/dobos/classes"
+KURUCZ_TORCH_GITHUB="Subaru-PFS-GA/kurucz-torch"
+KURUCZ_TORCH_GIT_TAG="master"
 
 function print_header() {
     echo "=================================================="
@@ -113,6 +140,7 @@ function parse_args() {
             PFSSPEC_GIT_TAG="$GAPIPE_TAG"
             GAPIPE_GIT_TAG="$GAPIPE_TAG"
             CHEMFIT_GIT_TAG="$GAPIPE_TAG"
+            KURUCZ_TORCH_GIT_TAG="$GAPIPE_TAG"
             shift 2
             ;;
         --conda-dir)
@@ -131,6 +159,43 @@ function parse_args() {
             ;;
         --no-lsst)
             GAPIPE_LSST=0
+            shift
+            ;;
+        --basic-atlas)
+            GAPIPE_BASICATLAS=1
+            shift
+            ;;
+        --no-basic-atlas)
+            GAPIPE_BASICATLAS=0
+            shift
+            ;;
+        --basic-atlas-linelists)
+            GAPIPE_BASICATLAS_LINELISTS=1
+            shift
+            ;;
+        --no-basic-atlas-linelists)
+            GAPIPE_BASICATLAS_LINELISTS=0
+            shift
+            ;;
+        --basic-atlas-restarts)
+            GAPIPE_BASICATLAS_RESTARTS=1
+            shift
+            ;;
+        --no-basic-atlas-restarts)
+            GAPIPE_BASICATLAS_RESTARTS=0
+            shift
+            ;;
+        --kurucz-torch)
+            GAPIPE_KURUCZ_TORCH=1
+            shift
+            ;;
+        --no-kurucz-torch)
+            GAPIPE_KURUCZ_TORCH=0
+            shift
+            ;;
+        --kurucz-torch-latest)
+            GAPIPE_KURUCZ_TORCH=1
+            KURUCZ_TORCH_LATEST=1
             shift
             ;;
         --source)
@@ -170,12 +235,44 @@ function print_usage() {
     echo "  --eups                Install as an EUPS package (not implemented yet)"
     echo "  --lsst                Install on the LSST stack (default: enabled)"
     echo "  --no-lsst             Install on its own conda stack (default: disabled)"
+    echo "  --basic-atlas         Install BasicATLAS and its build environment (default: enabled)"
+    echo "  --no-basic-atlas      Do not install BasicATLAS"
+    echo "  --basic-atlas-linelists"
+    echo "                        Download and process the BasicATLAS line lists (default: enabled)"
+    echo "  --no-basic-atlas-linelists"
+    echo "                        Skip the line lists, when they are supplied separately"
+    echo "  --basic-atlas-restarts"
+    echo "                        Install the BasicATLAS restart grids restarts.h5 and light.h5"
+    echo "  --no-basic-atlas-restarts"
+    echo "                        Exclude the restart grids, not even downloaded (default)"
+    echo "  --kurucz-torch        Install kurucz-torch and its environment (default: enabled)"
+    echo "  --no-kurucz-torch     Do not install kurucz-torch"
+    echo "  --kurucz-torch-latest Install kurucz-torch with the latest torch and CUDA instead of"
+    echo "                        the pinned versions (untested, for hardware newer than the V100)"
 }
 
 function print_summary() {
-    conda_dir=$(get_conda_dir)
     echo "Please run the following command to activate the GAPIPE environment:"
-    echo "cd ${GAPIPE_ROOT}/src/ga_pipeline && source ./bin/init"
+    echo "  cd ${GAPIPE_ROOT}/src/ga_pipeline && source ./bin/init"
+
+    if [[ $GAPIPE_KURUCZ_TORCH -eq 1 ]]; then
+        echo
+        echo "To activate the kurucz-torch environment, run:"
+        echo "  cd ${GAPIPE_ROOT}/src/kurucz-torch && source ./bin/init"
+        echo "The settings of the kurucz-torch spectrum service are in"
+        echo "  ${GAPIPE_ROOT}/src/ga_pipeline/configs/kurucz-torch/default"
+        echo "Install the line list and the atmosphere grid at the paths given in model-setup.yaml:"
+        echo "  ${KURUCZ_LINE_LIST}"
+        echo "  ${KURUCZ_ATMOSPHERE_GRID}"
+    fi
+
+    if [[ $GAPIPE_BASICATLAS -eq 1 ]]; then
+        echo
+        echo "BasicATLAS is built in ${GAPIPE_ROOT}/src/BasicATLAS"
+        if [[ $GAPIPE_BASICATLAS_LINELISTS -eq 0 ]]; then
+            echo "The line lists were not downloaded, install them under data/ of BasicATLAS."
+        fi
+    fi
 }
 
 function init_logging() {
@@ -244,9 +341,12 @@ function log_error() {
 }
 
 function print_args() {
-    # Loop over all bash variables and print them if their name starts with GAPIPE_
+    # Loop over all bash variables of the installer and print them
     log_info "Installation parameters:"
-    for var in $(compgen -v | grep '^GAPIPE_'); do
+    # Never print anything that looks like a secret (e.g. PFSSP_TOKEN inherited from the environment)
+    for var in $(compgen -v \
+                 | grep -E '^(GAPIPE|LSST|PFS|ATLAS|KURUCZ|DATAMODEL|GACOMMON|PFSSPEC|BASICATLAS|CHEMFIT)_|^CONDA_CHANNEL$' \
+                 | grep -vE 'TOKEN|SECRET|PASSW'); do
         value="${!var}"
         if [[ -n "$value" ]]; then
             log_info "  $var: $value"
@@ -298,9 +398,12 @@ function run_cmd() {
     fi
     
     # Temporarily disable exit on error to capture the exit status
+    # Use pipefail so that the status is the command's, not tee's
     set +e
+    set -o pipefail
     eval "${cmd}"
     local status=$?
+    set +o pipefail
     set -e
 
     # Log and error message if the status in non-zero
@@ -319,9 +422,9 @@ function download_file() {
     url="$1"
     target_file="$2"
 
-    log_info "Downloading file from ${url} to $(realpath ${target_file})."
+    log_info "Downloading file from ${url} to $(realpath "${target_file}")."
     run_cmd \
-        "curl -sOL \"${url}\" -o \"${target_file}\"" \
+        "curl -fsSL \"${url}\" -o \"${target_file}\"" \
         "download.log"
 }
 
@@ -482,82 +585,163 @@ function get_conda_dir() {
 }
 
 function install_conda() {
-    # Install Miniconda silently
+    # Install Miniforge silently. Miniforge is configured for conda-forge only.
 
     conda_dir="$1"
 
-    log_info "Conda installation not found. Installing Miniconda into ${conda_dir}."
+    log_info "Conda installation not found. Installing Miniforge into ${conda_dir}."
 
-    log_info "Downloading Miniconda3 installer."
+    log_info "Downloading Miniforge3 installer."
     download_file \
-        "https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh" \
-        "./miniconda.sh"
-    
-    log_info "Executing Miniconda3 installer."
-    run_cmd \
-        "./miniconda.sh" -b -p "${conda_dir}" \
-        "miniconda_install.log"
+        "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh" \
+        "./miniforge.sh"
 
-    log_info "Removing Miniconda3 installer."
-    run_cmd "./miniconda.sh"
+    log_info "Executing Miniforge3 installer."
+    run_cmd \
+        "bash ./miniforge.sh -b -p \"${conda_dir}\"" \
+        "miniforge_install.log"
+
+    log_info "Removing Miniforge3 installer."
+    run_cmd "rm -f ./miniforge.sh"
 }
 
 function update_conda() {
-    echo "Updating conda is not implemented yet." >/dev/stderr
-    exit 2
+    log_warning "Updating the conda installation itself is not implemented yet, skipping."
+}
+
+function get_env_dir() {
+    # Return the directory of the environment definition files under setup/envs
+
+    env_dir_name="$1"
+    echo "$(join_path "${SCRIPT_DIR}" "envs" "${env_dir_name}")"
+}
+
+function get_conda_env_prefix() {
+    # Return the directory of a conda environment of a conda installation
+    # Environments are always addressed by their directory so that the envs_dirs
+    # setting of the user's .condarc cannot redirect them.
+
+    conda_dir="$1"
+    env_name="$2"
+
+    echo "$(join_path "${conda_dir}" "envs" "${env_name}")"
 }
 
 function is_conda_env() {
-    # Check if the conda environment exists
-    # Assume that conda is already activated
+    # Check if the conda environment exists in the conda installation
 
-    env_name="$1"
+    conda_dir="$1"
+    env_name="$2"
 
-    log_info "Checking if conda environment ${env_name} exists."
-    conda_dir=$(get_conda_dir)
+    env_prefix="$(get_conda_env_prefix "${conda_dir}" "${env_name}")"
 
-    # TODO: is this correct?
-    #       does conda print the name of the env only when it
-    #       is installed under the particular anaconda install?
-    conda_envs=$(conda env list | \
-                 grep -v '^#' | \
-                 awk '{print($1)}' | \
-                 grep -E "^${env_name}$")
-
-    if [[ -n "${conda_envs}" ]]; then
-        log_debug "Conda environment ${env_name} exists."
+    if [[ -d "${env_prefix}/conda-meta" ]]; then
+        log_debug "Conda environment ${env_name} exists in ${conda_dir}."
         return 0
     else
-        log_debug "Conda environment ${env_name} does not exist."
+        log_debug "Conda environment ${env_name} does not exist in ${conda_dir}."
         return 1
     fi
 }
 
 function create_conda_env() {
-    # Install the conda environment from a yaml file
-    # Assume that conda is already activated
+    # Create a conda environment from a conda spec file (conda --file format)
+    # using the conda of the installation directly, no activation needed.
 
-    env_name="$1"
-    env_file="$2"
+    conda_dir="$1"
+    env_name="$2"
+    spec_file="$3"
 
+    env_prefix="$(get_conda_env_prefix "${conda_dir}" "${env_name}")"
+
+    log_info "Creating conda environment ${env_name} from ${spec_file}."
     run_cmd \
-        "conda env create --yes --quiet --name \""${env_name}"\" --file \""${env_file}"\"" \
+        "\"${conda_dir}/bin/conda\" create --yes --quiet --override-channels -c \"${CONDA_CHANNEL}\" --prefix \"${env_prefix}\" --file \"${spec_file}\"" \
         "conda_create_${env_name}.log"
 }
 
 function update_conda_env() {
-    # Update a conda environment based on a yaml file
-    # Assume that conda is already activated
-    #
+    # Install or update the packages of a conda spec file in an existing conda environment
 
-    env_name="$1"
-    env_file="$2"
+    conda_dir="$1"
+    env_name="$2"
+    spec_file="$3"
 
-    log_info "Updating conda environment ${env_name} from ${env_file}."
+    env_prefix="$(get_conda_env_prefix "${conda_dir}" "${env_name}")"
 
+    log_info "Updating conda environment ${env_name} from ${spec_file}."
     run_cmd \
-        "conda env update --quiet --name \""${env_name}"\" --file \""${env_file}"\"" \
+        "\"${conda_dir}/bin/conda\" install --yes --quiet --override-channels -c \"${CONDA_CHANNEL}\" --prefix \"${env_prefix}\" --file \"${spec_file}\"" \
         "conda_update_${env_name}.log"
+}
+
+function ensure_conda_env() {
+    # Create a conda environment, or update it, from its directory under setup/envs,
+    # then install its pip requirements, if any.
+    #
+    # $1: conda installation directory
+    # $2: conda environment name
+    # $3: environment directory with the spec files
+    # $4: conda spec file name in the environment directory
+    # $5: update policy of an existing environment:
+    #       upgrade  update only when --upgrade is set (default)
+    #       always   update every time, used for the LSST environment
+    # $6: create policy of a missing environment:
+    #       create   create the environment (default)
+    #       never    the environment must exist, e.g. created by the LSST installer
+
+    conda_dir="$1"
+    env_name="$2"
+    env_dir="$3"
+    spec_name="$4"
+    update_policy="${5:-upgrade}"
+    create_policy="${6:-create}"
+
+    spec_file="$(join_path "${env_dir}" "${spec_name}")"
+    pip_file="$(join_path "${env_dir}" "pip.txt")"
+
+    if [[ ! -f "${spec_file}" ]]; then
+        log_error "Conda spec file ${spec_file} does not exist."
+        exit 1
+    fi
+
+    if is_conda_env "${conda_dir}" "${env_name}"; then
+        if [[ "${update_policy}" == "always" || $GAPIPE_UPGRADE -eq 1 ]]; then
+            update_conda_env "${conda_dir}" "${env_name}" "${spec_file}"
+        else
+            log_info "Conda environment ${env_name} already exists, skipping. Use --upgrade to update it."
+            return 0
+        fi
+    elif [[ "${create_policy}" == "never" ]]; then
+        log_error "Conda environment ${env_name} does not exist in ${conda_dir}."
+        exit 1
+    else
+        create_conda_env "${conda_dir}" "${env_name}" "${spec_file}"
+    fi
+
+    if [[ -f "${pip_file}" ]]; then
+        install_pip_requirements "${conda_dir}" "${env_name}" "${pip_file}"
+    fi
+}
+
+function install_conda_env_hooks() {
+    # Copy the activation and deactivation scripts of an environment directory
+    # into the conda environment
+
+    conda_dir="$1"
+    env_name="$2"
+    env_dir="$3"
+
+    env_prefix="$(get_conda_env_prefix "${conda_dir}" "${env_name}")"
+
+    for hook in activate.d deactivate.d; do
+        hook_dir="$(join_path "${env_dir}" "etc/conda/${hook}")"
+        if [[ -d "${hook_dir}" ]]; then
+            log_info "Installing ${hook} scripts into conda environment ${env_name}."
+            run_cmd "mkdir -p \"${env_prefix}/etc/conda/${hook}\""
+            run_cmd "cp \"${hook_dir}\"/*.sh \"${env_prefix}/etc/conda/${hook}/\""
+        fi
+    done
 }
 
 function activate_conda_env() {
@@ -578,14 +762,20 @@ function deactivate_conda_env() {
 }
 
 function install_pip_requirements() {
-    # Install a pip requirements file into the current conda environment
-    # Assume that conda is already activated
+    # Install a pip requirements file into a conda environment
+    # Call the python of the environment directly instead of activating it, because
+    # the activation scripts of the LSST environment interfere with pip.
 
-    req_file="$1"
+    conda_dir="$1"
+    env_name="$2"
+    req_file="$3"
 
+    env_prefix="$(get_conda_env_prefix "${conda_dir}" "${env_name}")"
+
+    log_info "Installing pip requirements from ${req_file} into conda environment ${env_name}."
     run_cmd \
-        "pip install --quiet --no-color --no-input -r \"${req_file}\"" \
-        "pip_install_$(basename "${req_file}" | sed 's/\.[^.]*$//').log"
+        "\"${env_prefix}/bin/python\" -m pip install --quiet --no-color --no-input -r \"${req_file}\"" \
+        "pip_install_${env_name}.log"
 }
 
 function get_lsst_dir() {
@@ -887,42 +1077,233 @@ function install_basicatlas_source() {
     # Install BasicATLAS from source
     # Assume already in the src directory
 
-    log_info "Testing if build environment for BasicATLAS is set up."
+    log_info "Setting up the build environment for BasicATLAS."
 
-    if is_conda_env "${ATLAS_BUILD_ENV}"; then
-        :
-    else
-        create_conda_env ${ATLAS_BUILD_ENV} $(realpath $(join_path "$SCRIPT_DIR" "${ATLAS_BUILD_ENV_FILE}"))
-    fi
+    # Create or update the build environment
+    conda_dir="$(get_conda_dir)"
+    ensure_conda_env "${conda_dir}" "${ATLAS_BUILD_ENV}" \
+        "$(get_env_dir "${ATLAS_BUILD_ENV_DIR}")" "conda.txt"
 
     # Activate build environment
-    activate_conda_env "${GAPIPE_CONDA_DIR}" "${ATLAS_BUILD_ENV}"
+    activate_conda_env "$(get_conda_dir)" "${ATLAS_BUILD_ENV}"
 
-    # Clone or update the git repository
-    install_module_source "BasicATLAS" "${BASICATLAS_GITHUB}" "${BASICATLAS_GIT_TAG}"
-
-    # Patch and build the code
-    run_cmd "pushd BasicATLAS > /dev/null"
-
-    # The download script is expecting user input, simulate typing 'n' to skip downloading the full grid°
-    log_info "Download BasicATLAS data and source code."
-    run_cmd "source download.com <<< 'n'" "basicatlas_download.log"
-
-    # Download the restart files from google drive
-    if [[ ! -f "./restarts/light.h5" ]]; then
-        run_cmd "python \"${SCRIPT_DIR}/download_google_drive.py\" 1xBhLEdUBZTjtHHg110FVH6G-rYFaPHTk light.h5 ./restarts"
+    # The scripts are patched in place. Undo the patch before updating the
+    # repository so that git can check out or reset the files.
+    if [[ -d "BasicATLAS" && $GAPIPE_UPGRADE -eq 1 ]]; then
+        log_info "Reverting the patched BasicATLAS scripts before the upgrade."
+        run_cmd "git -C BasicATLAS checkout -- download.com compile.com"
     fi
 
-    # Build the fortran code
-    log_info "Patching and building BasicATLAS."
-    run_cmd "LD_LIBRARY_PATH=$CONDA_PREFIX/lib source compile.com" "basicatlas_compile.log"
+    # Clone or update the git repository. The clone is partial so that the restart grid
+    # in git (restarts/restarts.h5) is not even downloaded when it is excluded.
+    if [[ ! -d "BasicATLAS" ]]; then
+        git_clone_basicatlas
+    else
+        run_cmd "pushd BasicATLAS > /dev/null"
+        configure_basicatlas_restarts
+        run_cmd "popd > /dev/null"
+        install_module_source "BasicATLAS" "${BASICATLAS_GITHUB}" "${BASICATLAS_GIT_TAG}"
+    fi
 
-    # Verify BasicATLAS installation
-    run_cmd "python test.py" "basicatlas_test.log"
+    run_cmd "pushd BasicATLAS > /dev/null"
+
+    # Patch the download and compile scripts to make the line lists optional
+    patch_basicatlas
+
+    # Download the restart grid first, then the download script does not ask for it
+    if [[ $GAPIPE_BASICATLAS_RESTARTS -eq 1 ]]; then
+        download_basicatlas_restarts
+    else
+        log_info "Skipping the BasicATLAS restart grids, --basic-atlas-restarts is not set."
+    fi
+
+    # Download the source code and the data files. The line lists are downloaded
+    # only when BASICATLAS_LINELISTS is 1. The download script asks about the restart
+    # grid if it is missing, simulate typing 'n' to continue without it.
+    export BASICATLAS_LINELISTS="${GAPIPE_BASICATLAS_LINELISTS}"
+    if [[ $GAPIPE_BASICATLAS_LINELISTS -eq 1 ]]; then
+        log_info "Downloading BasicATLAS source code, data files and line lists. This will take a while."
+    else
+        log_info "Downloading BasicATLAS source code and data files, without the line lists."
+    fi
+    run_cmd "source download.com <<< 'n'" "basicatlas_download.log"
+
+    # Build the fortran code, unless already built
+    if is_basicatlas_built && [[ $GAPIPE_UPGRADE -eq 0 ]]; then
+        log_info "BasicATLAS is already built, skipping. Use --upgrade to rebuild it."
+    else
+        if [[ $GAPIPE_BASICATLAS_LINELISTS -eq 1 ]]; then
+            log_info "Building BasicATLAS and processing the line lists. This will take a while."
+        else
+            log_info "Building BasicATLAS without processing the line lists."
+        fi
+        run_cmd "compile_basicatlas_static" "basicatlas_compile.log"
+    fi
+
+    # Verify the BasicATLAS executables. test.py is not used because it always
+    # exits with status 0 and it also checks the line lists.
+    check_basicatlas_build
 
     run_cmd "popd > /dev/null"
 
     deactivate_conda_env
+}
+
+function git_clone_basicatlas() {
+    # Clone BasicATLAS as a partial clone without checkout, configure the sparse checkout
+    # that excludes the restart grid, if requested, then check out the tag.
+    # Assume in the src directory
+
+    url="git@github.com:${BASICATLAS_GITHUB}.git"
+
+    log_info "Cloning repository ${BASICATLAS_GITHUB} from ${url} into BasicATLAS."
+    run_cmd \
+        "git clone --filter=blob:none --no-checkout \"${url}\" BasicATLAS" \
+        "git_clone_BasicATLAS.log"
+
+    run_cmd "pushd BasicATLAS > /dev/null"
+    run_cmd "git config pull.ff only"
+    configure_basicatlas_restarts
+    git_checkout "${BASICATLAS_GIT_TAG}"
+    run_cmd "popd > /dev/null"
+
+    log_info "Finished installing BasicATLAS."
+}
+
+function configure_basicatlas_restarts() {
+    # Exclude restarts/restarts.h5 from the BasicATLAS checkout with a sparse checkout,
+    # or include it, depending on --basic-atlas-restarts. In a partial clone, the file
+    # is only downloaded when it is included. The working tree is updated only when the
+    # setting changes, i.e. in an existing checkout.
+    # Assume in the BasicATLAS directory
+
+    sparse_file="$(git rev-parse --git-dir)/info/sparse-checkout"
+    is_sparse="$(git config --get core.sparseCheckout || true)"
+    has_head=0
+    git rev-parse --verify --quiet HEAD > /dev/null && [[ -f "download.com" ]] && has_head=1
+
+    if [[ $GAPIPE_BASICATLAS_RESTARTS -eq 0 && "${is_sparse}" != "true" ]]; then
+        log_info "Excluding the restart grid restarts/restarts.h5 from the BasicATLAS checkout."
+        run_cmd "mkdir -p \"$(dirname "${sparse_file}")\""
+        printf '/*\n!/restarts/restarts.h5\n' > "${sparse_file}"
+        run_cmd "git config core.sparseCheckout true"
+        if [[ $has_head -eq 1 ]]; then
+            run_cmd "git read-tree -mu HEAD"
+        fi
+    elif [[ $GAPIPE_BASICATLAS_RESTARTS -eq 1 && "${is_sparse}" == "true" ]]; then
+        log_info "Including the restart grid restarts/restarts.h5 in the BasicATLAS checkout."
+        printf '/*\n' > "${sparse_file}"
+        if [[ $has_head -eq 1 ]]; then
+            run_cmd "git read-tree -mu HEAD"
+        fi
+        run_cmd "git config core.sparseCheckout false"
+    fi
+}
+
+function get_basicatlas_executables() {
+    # Return the executables built by the BasicATLAS compile script
+
+    echo "atlas9mem dfsortp dfsynthe kappa9 kapreadts separatedf xnfdf"
+    echo "rgfalllinesnew rmolecasc spectrv synthe xnfpelsyn rh2ofast rpredict synbeg"
+
+    # The line list repacking executables are built only with the line lists
+    if [[ $GAPIPE_BASICATLAS_LINELISTS -eq 1 ]]; then
+        echo "repackdi repacklow repackhi repacktio repackh2o repacknlte"
+    fi
+}
+
+function is_basicatlas_built() {
+    # Check if all BasicATLAS executables exist
+    # Assume in the BasicATLAS directory
+
+    for exe in $(get_basicatlas_executables); do
+        if [[ ! -x "bin/${exe}.exe" ]]; then
+            return 1
+        fi
+    done
+    return 0
+}
+
+function patch_basicatlas() {
+    # Patch the BasicATLAS download and compile scripts in place, unless already patched
+    # Assume in the BasicATLAS directory
+
+    patch_file="$(join_path "$(get_env_dir "${ATLAS_BUILD_ENV_DIR}")" "${BASICATLAS_PATCH}")"
+
+    if patch -p1 -R --dry-run -s -f < "${patch_file}" > /dev/null 2>&1; then
+        log_info "BasicATLAS scripts are already patched."
+    else
+        log_info "Patching BasicATLAS download and compile scripts."
+        run_cmd "patch -p1 --forward < \"${patch_file}\"" "basicatlas_patch.log"
+    fi
+}
+
+function download_basicatlas_restarts() {
+    # Download the BasicATLAS restart grid restarts/light.h5 from Google Drive
+    # Assume in the BasicATLAS directory with the build environment activated
+
+    target="./restarts/light.h5"
+
+    if [[ -f "${target}" ]]; then
+        log_info "BasicATLAS restart grid ${target} already exists, skipping download."
+        return 0
+    fi
+
+    # Download into a temporary file so that an interrupted download is not mistaken
+    # for the restart grid when the installer is run again
+    log_info "Downloading BasicATLAS restart grid from Google Drive."
+    run_cmd "rm -f \"${target}.part\""
+    run_cmd \
+        "python \"${SCRIPT_DIR}/download_google_drive.py\" \"${BASICATLAS_RESTARTS_GDRIVE_ID}\" light.h5.part ./restarts" \
+        "basicatlas_download.log"
+
+    # Google Drive returns an HTML page instead of the file when the download fails
+    if [[ "$(head -c 4 "${target}.part" | tail -c 3)" != "HDF" ]]; then
+        log_error "The downloaded restart grid ${target}.part is not an HDF5 file."
+        exit 1
+    fi
+    run_cmd "mv \"${target}.part\" \"${target}\""
+}
+
+function compile_basicatlas_static() {
+    # Run the BasicATLAS compile script with the Intel and GNU runtime libraries
+    # linked statically, so that the executables run outside of the build environment.
+    # Assume in the BasicATLAS directory with the build environment activated.
+    # Called by run_cmd in a subshell, the functions don't leak into the installer.
+
+    function ifx() {
+        command ifx -static-intel "$@"
+    }
+
+    function gfortran() {
+        command gfortran -static-libgfortran -static-libgcc -static-libquadmath "$@"
+    }
+
+    source compile.com
+}
+
+function check_basicatlas_build() {
+    # Verify that the BasicATLAS executables exist and depend on system libraries only
+    # Assume in the BasicATLAS directory
+
+    failed=0
+    for exe in $(get_basicatlas_executables); do
+        exe_file="bin/${exe}.exe"
+        if [[ ! -x "${exe_file}" ]]; then
+            log_error "BasicATLAS executable ${exe_file} is missing."
+            failed=1
+        elif command -v ldd &> /dev/null && env -i "$(command -v ldd)" "${exe_file}" | grep -q "not found"; then
+            log_error "BasicATLAS executable ${exe_file} depends on libraries not available outside the build environment."
+            failed=1
+        fi
+    done
+
+    if [[ $failed -eq 1 ]]; then
+        log_error "BasicATLAS build failed, see $(join_path "${INSTALL_LOG_DIR}" "basicatlas_compile.log")."
+        exit 1
+    fi
+
+    log_info "BasicATLAS executables verified."
 }
 
 function install_chemfit_conda() {
@@ -968,6 +1349,37 @@ function generate_gapipe_env_file() {
     # Generate the gapipe environment config file
 
     conda_dir=$(get_conda_dir)
+
+    # Development modules added to PYTHONPATH, BasicATLAS and kurucz-torch only if installed
+    modules="datamodel:${GAPIPE_ROOT}/src/datamodel:python
+ga_common:${GAPIPE_ROOT}/src/ga_common:python
+ga_pfsspec:${GAPIPE_ROOT}/src/ga_pfsspec:python
+ga_chemfit:${GAPIPE_ROOT}/src/ga_chemfit:python"
+    if [[ $GAPIPE_BASICATLAS -eq 1 ]]; then
+        modules="${modules}
+BasicATLAS:${GAPIPE_ROOT}/src/BasicATLAS:."
+    fi
+    if [[ $GAPIPE_KURUCZ_TORCH -eq 1 ]]; then
+        modules="${modules}
+kurucz-torch:${GAPIPE_ROOT}/src/kurucz-torch:python"
+    fi
+    modules="${modules}
+gapipe:${GAPIPE_ROOT}/src/ga_pipeline:python
+gapipe-test:${GAPIPE_ROOT}/src/ga_pipeline:tests"
+
+    # kurucz-torch settings, if installed
+    if [[ $GAPIPE_KURUCZ_TORCH -eq 1 ]]; then
+        kurucz_settings="# kurucz-torch installation and its conda environment
+export KURUCZ_ROOT=\"${GAPIPE_ROOT}/src/kurucz-torch\"
+export KURUCZ_CONDA_DIR=\"${conda_dir}\"
+export KURUCZ_CONDA_ENV=\"${KURUCZ_CONDA_ENV}\"
+
+# Previous names of the variables above, still used by bin/init
+export KURUCZ_CONDAPATH=\"\${KURUCZ_CONDA_DIR}\"
+export KURUCZ_CONDAENV=\"\${KURUCZ_CONDA_ENV}\""
+    else
+        kurucz_settings="# kurucz-torch is not installed"
+    fi
 
     cat > ./configs/envs/default <<EOF
 #!/bin/bash
@@ -1044,13 +1456,9 @@ export PFSSPEC_DATA="${GAPIPE_ROOT}/data/pfsspec"
 # * <rel_path_to_module> is the relative path to the module from the root of the source code,
 #   i.e. the path to be added to PYTHONPATH, typically 'python' or 'src/python'
 # Specify multiple modules separated by new lines.
-export GAPIPE_MODULES="datamodel:${GAPIPE_ROOT}/src/datamodel:python
-ga_common:${GAPIPE_ROOT}/src/ga_common:python
-ga_pfsspec:${GAPIPE_ROOT}/src/ga_pfsspec:python
-ga_chemfit:${GAPIPE_ROOT}/src/ga_chemfit:python
-BasicATLAS:${GAPIPE_ROOT}/src/BasicATLAS:.
-gapipe:${GAPIPE_ROOT}/src/ga_pipeline:python
-gapipe-test:${GAPIPE_ROOT}/src/ga_pipeline:tests"
+export GAPIPE_MODULES="${modules}"
+
+${kurucz_settings}
 
 # Define the debug port for remote debugging with vscode.
 export GAPIPE_DEBUGPORT=""
@@ -1083,25 +1491,110 @@ function install_gapipe_source() {
     elif [[ -d "ga_pipeline" && $GAPIPE_UPGRADE -eq 1 ]]; then
         log_info "gapipe repository already exists, but --upgrade option is set. Proceeding with upgrade."
 
-        run_cmd "pushd ga_pfsspec > /dev/null"
-        git_checkout_or_update "${PFSSPEC_GIT_TAG}"
+        run_cmd "pushd ga_pipeline > /dev/null"
+        git_checkout_or_update "${GAPIPE_GIT_TAG}"
 
         run_cmd "popd > /dev/null"
         log_info "Finished upgrading gapipe."
     else
         log_info "ga_pipeline repository already exists. Skipping cloning."
     fi
+
+    # Generate the settings of the kurucz-torch spectrum service, unless they exist
+    if [[ $GAPIPE_KURUCZ_TORCH -eq 1 ]]; then
+        run_cmd "pushd ga_pipeline > /dev/null"
+        generate_kurucz_torch_configs
+        run_cmd "popd > /dev/null"
+    fi
 }
 
 function init_gapipe_source() {
-    # Generate the initialization script for the GAPIPE source installation
+    # Install the activation scripts of the GAPIPE source installation into its conda environment
 
-    run_cmd "cp \"${SCRIPT_DIR}/etc/conda/activate.d/activate-gapipe.sh\" \\
-       \"${CONDA_PREFIX}/etc/conda/activate.d/\""
+    install_conda_env_hooks "${GAPIPE_CONDA_DIR}" "${GAPIPE_CONDA_ENV}" \
+        "$(get_env_dir "${GAPIPE_ENV_DIR}")"
+}
 
-    run_cmd "cp \"${SCRIPT_DIR}/etc/conda/deactivate.d/deactivate-gapipe.sh\" \\
-       \"${CONDA_PREFIX}/etc/conda/deactivate.d/\""
+function install_kurucz_torch_source() {
+    # Install kurucz-torch from source together with its conda environment
+    # Assume already in the src directory. kurucz-torch is cloned next to BasicATLAS
+    # because its tests and example settings look for ../BasicATLAS.
 
+    log_info "Installing and configuring kurucz-torch."
+
+    # Create or update the conda environment. The pinned torch and CUDA versions
+    # support the V100, the latest versions are for newer hardware (untested).
+    if [[ $KURUCZ_TORCH_LATEST -eq 1 ]]; then
+        log_warning "Installing the latest torch and CUDA versions for kurucz-torch, this is untested."
+        kurucz_spec="conda-latest.txt"
+    else
+        kurucz_spec="conda.txt"
+    fi
+    ensure_conda_env "$(get_conda_dir)" "${KURUCZ_CONDA_ENV}" \
+        "$(get_env_dir "${KURUCZ_ENV_DIR}")" "${kurucz_spec}"
+
+    # Clone or update the git repository
+    install_module_source "kurucz-torch" "${KURUCZ_TORCH_GITHUB}" "${KURUCZ_TORCH_GIT_TAG}"
+
+    # Generate the environment file sourced by the init script of kurucz-torch
+    if [[ ! -f "kurucz-torch/config/envs/default" ]]; then
+        generate_kurucz_torch_env_file
+    else
+        log_info "kurucz-torch environment file config/envs/default already exists, skipping."
+    fi
+
+    # Source the init script from the repository root in a new shell to activate the
+    # environment once and configure the git filters of the repository
+    log_info "Initializing the kurucz-torch environment."
+    run_cmd "pushd kurucz-torch > /dev/null"
+    run_cmd "bash -c \"source ./bin/init\"" "init_kurucz_torch.log"
+    run_cmd "popd > /dev/null"
+}
+
+function generate_kurucz_torch_env_file() {
+    # Generate the default environment file of kurucz-torch
+    # Assume in the src directory
+
+    log_info "Generating kurucz-torch environment file config/envs/default."
+    run_cmd "mkdir -p kurucz-torch/config/envs"
+
+    cat > ./kurucz-torch/config/envs/default <<EOF
+KURUCZ_CONDA_DIR="$(get_conda_dir)"
+KURUCZ_CONDA_ENV="${KURUCZ_CONDA_ENV}"
+EOF
+}
+
+function render_template() {
+    # Write a template with the @NAME@ placeholders replaced by the installer settings
+
+    template="$1"
+    target="$2"
+
+    sed \
+        -e "s|@KURUCZ_SERVICE_TOKEN@|${KURUCZ_SERVICE_TOKEN}|g" \
+        -e "s|@KURUCZ_LINE_LIST@|${KURUCZ_LINE_LIST}|g" \
+        -e "s|@KURUCZ_ATMOSPHERE_GRID@|${KURUCZ_ATMOSPHERE_GRID}|g" \
+        "${template}" > "${target}"
+}
+
+function generate_kurucz_torch_configs() {
+    # Generate the settings of the kurucz-torch spectrum service of gapipe from the
+    # templates under setup/envs/kurucz-torch/templates
+    # Assume in the ga_pipeline directory
+
+    config_dir="./configs/kurucz-torch/default"
+    template_dir="$(join_path "$(get_env_dir "${KURUCZ_ENV_DIR}")" "templates")"
+
+    if [[ -d "${config_dir}" ]]; then
+        log_info "kurucz-torch service settings ${config_dir} already exist, skipping."
+        return 0
+    fi
+
+    log_info "Generating kurucz-torch service settings in ${config_dir}."
+    run_cmd "mkdir -p \"${config_dir}\""
+    for template in "${template_dir}"/*.yaml; do
+        render_template "${template}" "${config_dir}/$(basename "${template}")"
+    done
 }
 
 ################################################################################
@@ -1110,6 +1603,17 @@ set -e
 
 print_header
 parse_args "$@"
+
+# Defaults that depend on the installation directory or the machine
+if [[ -z "${KURUCZ_LINE_LIST}" ]]; then
+    KURUCZ_LINE_LIST="${GAPIPE_ROOT}/data/kurucz-torch/linelist.h5"
+fi
+if [[ -z "${KURUCZ_ATMOSPHERE_GRID}" ]]; then
+    KURUCZ_ATMOSPHERE_GRID="${GAPIPE_ROOT}/data/kurucz-torch/restarts/light.h5"
+fi
+if [[ -z "${KURUCZ_SERVICE_TOKEN}" ]]; then
+    KURUCZ_SERVICE_TOKEN="gapipe-$(hostname -s)"
+fi
 
 # Check if the installation directory exists and create if not
 if [[ -d "${GAPIPE_ROOT}" ]]; then
@@ -1161,6 +1665,9 @@ ensure_command "curl"
 ensure_command "git"
 ensure_command "patch"
 ensure_command "tar"
+if [[ $GAPIPE_BASICATLAS -eq 1 ]]; then
+    ensure_command "gzip"
+fi
 
 # Check if github access is configured, if required
 if [[ "$GAPIPE_PACKAGE" == "SOURCE" ]]; then
@@ -1200,26 +1707,16 @@ if [[ $GAPIPE_LSST -eq 1 ]]; then
     GAPIPE_CONDA_DIR="$(get_lsst_conda_dir)"
     GAPIPE_CONDA_ENV="$(get_lsst_conda_env)"
 
-    # Activate the newly installed conda environment
-    activate_lsst_conda_env "${GAPIPE_CONDA_DIR}" "${GAPIPE_CONDA_ENV}"
-
-    # TODO: installing the pip package will try to activate the environment
-    #       but it fails because ${EUPS_DIR} has the value of
-    #           /srv/local/tmp/dobos/gapipe/stack/conda/eups
-    #       instead of
-    #           /srv/local/tmp/dobos/gapipe/stack/conda/envs/lsst-scipipe-12.1.0/eups
-
-    # Install additional conda packages required by gapipe
+    # Install additional conda and pip packages required by gapipe into the LSST
+    # environment. This is done without activating the environment because its
+    # activation scripts (EUPS) interfere with conda and pip.
     log_info "Installing additional conda packages for gapipe."
-    conda_env_file="$(realpath $(join_path "$SCRIPT_DIR" "${LSST_CONDA_ENV_FILE}"))"
-    update_conda_env "${GAPIPE_CONDA_ENV}" "${conda_env_file}"
+    ensure_conda_env "${GAPIPE_CONDA_DIR}" "${GAPIPE_CONDA_ENV}" \
+        "$(get_env_dir "${GAPIPE_ENV_DIR}")" "${LSST_CONDA_SPEC}" \
+        always never
 
-    # NOTE: activation of the LSST conda env breaks if trying to pip-install
-    #       packages with 'conda env update'. Install instead directly with pip
-    #       which will print a lot of errors but it's OK
-
-    pip_req_file="$(realpath $(join_path "$SCRIPT_DIR" "${LSST_PIP_REQ_FILE}"))"
-    install_pip_requirements "${pip_req_file}"
+    # Activate the LSST conda environment for EUPS
+    activate_lsst_conda_env "${GAPIPE_CONDA_DIR}" "${GAPIPE_CONDA_ENV}"
 
     # Install the LSST packages using EUPS
     install_lsst_eups_packages "${LSST_VERSION}" \
@@ -1249,23 +1746,12 @@ else
         install_conda "${conda_dir}"
     fi
 
-    # Temporarily activate the base conda environment
-    log_info "Activating conda environment base."
-    run_cmd "source \"${conda_dir}/bin/activate\" base"
+    # Use the absolute path of the conda installation from now on
+    GAPIPE_CONDA_DIR="$(get_conda_dir)"
 
-    # Check if the target environment exists
-    if is_conda_env "${GAPIPE_CONDA_ENV}" && [[ $GAPIPE_UPGRADE -eq 0 ]]; then
-        log_info "Conda environment ${GAPIPE_CONDA_ENV} already exists, skipping task."
-        # TODO: only install packages
-    elif is_conda_env "${GAPIPE_CONDA_ENV}" && [[ $GAPIPE_UPGRADE -eq 1 ]]; then
-        log_info "Conda environment ${GAPIPE_CONDA_ENV} already exists, but --upgrade option is set. Proceeding with upgrade."
-        update_conda_env ${GAPIPE_CONDA_ENV} $(realpath $(join_path "$SCRIPT_DIR" "${GAPIPE_CONDA_ENV_FILE}"))
-    else
-        log_info "Conda environment ${GAPIPE_CONDA_ENV} does not exist, creating it."
-        create_conda_env ${GAPIPE_CONDA_ENV} $(realpath $(join_path "$SCRIPT_DIR" "${GAPIPE_CONDA_ENV_FILE}"))
-    fi
-
-    run_cmd "conda deactivate"
+    # Create the gapipe environment, or update it with --upgrade
+    ensure_conda_env "${GAPIPE_CONDA_DIR}" "${GAPIPE_CONDA_ENV}" \
+        "$(get_env_dir "${GAPIPE_ENV_DIR}")" "${GAPIPE_CONDA_SPEC}"
 fi
 
 # Activate the target environment
@@ -1282,7 +1768,18 @@ if [[ "$GAPIPE_PACKAGE" == "SOURCE" ]]; then
     install_module_source "datamodel" "${DATAMODEL_GITHUB}" "${DATAMODEL_GIT_TAG}"
     install_module_source "ga_common" "${GACOMMON_GITHUB}" "${GACOMMON_GIT_TAG}"
     
-    install_basicatlas_source
+    if [[ $GAPIPE_BASICATLAS -eq 1 ]]; then
+        install_basicatlas_source
+    else
+        log_info "Skipping BasicATLAS, --no-basic-atlas is set."
+    fi
+
+    if [[ $GAPIPE_KURUCZ_TORCH -eq 1 ]]; then
+        install_kurucz_torch_source
+    else
+        log_info "Skipping kurucz-torch, --no-kurucz-torch is set."
+    fi
+
     install_chemfit_source
     install_pfsspec_source
     install_gapipe_source
@@ -1301,6 +1798,9 @@ fi
 # Create the remainder of the directory structure
 run_cmd "mkdir -p \"${GAPIPE_ROOT}/data\""
 run_cmd "mkdir -p \"${GAPIPE_ROOT}/data/pfsspec\""
+if [[ $GAPIPE_KURUCZ_TORCH -eq 1 ]]; then
+    run_cmd "mkdir -p \"${GAPIPE_ROOT}/data/kurucz-torch\""
+fi
 run_cmd "mkdir -p \"${GAPIPE_ROOT}/work\""
 run_cmd "mkdir -p \"${GAPIPE_ROOT}/out\""
 

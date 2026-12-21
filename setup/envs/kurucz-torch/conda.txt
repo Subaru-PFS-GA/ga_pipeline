@@ -1,0 +1,19 @@
+# Runtime environment of kurucz-torch.
+# torch and CUDA are pinned to versions that support the V100 (sm_70).
+# Installed with: conda create --override-channels -c conda-forge --file <this file>
+python=3.12
+pytorch=2.6.0=cuda126_generic*
+pytorch-gpu=2.6.0
+cuda-version=12.6
+cuda-cudart-dev
+numpy
+scipy
+h5py
+matplotlib
+pyyaml
+pyzmq
+threadpoolctl
+tqdm
+pytest
+ipykernel
+nbformat

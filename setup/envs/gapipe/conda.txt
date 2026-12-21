@@ -1,0 +1,28 @@
+# Conda packages of the standalone gapipe environment (installed without the LSST stack).
+# Installed with: conda create --override-channels -c conda-forge --file <this file>
+python=3.12
+tqdm
+numpy
+numexpr
+numdifftools
+scipy
+matplotlib
+pandas
+scikit-learn
+astropy
+astroplan
+astroquery
+specutils
+dust_extinction
+corner
+ipykernel
+ipywidgets
+ipython
+ipython_genutils
+debugpy
+git
+gitpython
+pip
+nbparameterise
+commentjson
+deprecated

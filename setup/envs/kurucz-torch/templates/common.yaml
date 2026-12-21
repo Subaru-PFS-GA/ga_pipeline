@@ -1,0 +1,5 @@
+frontend: tcp://127.0.0.1:5571
+backend: tcp://127.0.0.1:5572
+token: "@KURUCZ_SERVICE_TOKEN@"
+heartbeat_interval: 1.0
+heartbeat_liveness: 3
