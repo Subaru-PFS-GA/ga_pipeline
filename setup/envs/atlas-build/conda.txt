@@ -1,9 +1,11 @@
 # Build environment of BasicATLAS: Intel (ifx) and GNU (gfortran) Fortran compilers.
+# patch is used by BasicATLAS compile.com and is not installed on every machine.
 # requests, tqdm and beautifulsoup4 are used by setup/download_google_drive.py
 # Installed with: conda create --override-channels -c conda-forge --file <this file>
 python
 ifx_linux-64
 gfortran
+patch
 wget
 requests
 tqdm

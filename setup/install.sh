@@ -885,9 +885,12 @@ function install_lsst() {
     run_cmd "chmod u+x lsstinstall"
 
     # Patch the installer script to ignore server certificate errors and set
-    # quiet mode for conda
+    # quiet mode for conda. Use git apply because patch is not always installed.
+    # The patch is made against scripts/lsstinstall, hence -p2. The ceiling keeps
+    # git from finding a repository above the stack directory, in which case it
+    # would silently skip the file.
     log_info "Patching LSST installation script."
-    run_cmd "patch -p1 lsstinstall < \"${SCRIPT_DIR}/lsstinstall.patch\" > /dev/null"
+    run_cmd "GIT_CEILING_DIRECTORIES=\"$(dirname "$(pwd)")\" git apply -p2 \"${SCRIPT_DIR}/lsstinstall.patch\""
     
     # Run the install script
     log_info "Running LSST installation script. This will take a while."
@@ -1230,11 +1233,13 @@ function patch_basicatlas() {
 
     patch_file="$(join_path "$(get_env_dir "${ATLAS_BUILD_ENV_DIR}")" "${BASICATLAS_PATCH}")"
 
-    if patch -p1 -R --dry-run -s -f < "${patch_file}" > /dev/null 2>&1; then
+    # Use git apply because patch is not always installed. If the patch can be
+    # reversed, it is already applied.
+    if git apply -p1 -R --check "${patch_file}" > /dev/null 2>&1; then
         log_info "BasicATLAS scripts are already patched."
     else
         log_info "Patching BasicATLAS download and compile scripts."
-        run_cmd "patch -p1 --forward < \"${patch_file}\"" "basicatlas_patch.log"
+        run_cmd "git apply -p1 --verbose \"${patch_file}\"" "basicatlas_patch.log"
     fi
 }
 
@@ -1663,7 +1668,6 @@ export PYTHONHTTPSVERIFY=0                      # Disable SSL verification for P
 # Ensure some fundamental unix commands are available
 ensure_command "curl"
 ensure_command "git"
-ensure_command "patch"
 ensure_command "tar"
 if [[ $GAPIPE_BASICATLAS -eq 1 ]]; then
     ensure_command "gzip"
