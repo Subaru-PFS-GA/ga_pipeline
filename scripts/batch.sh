@@ -55,7 +55,7 @@
 # EXTRAPARAMS="--dry-run --log-level DEBUG"
 # EXTRAPARAMS="--dry-run --debug"
 # EXTRAPARAMS="--debug"
-EXTRAPARAMS="--log-level DEBUG"
+# EXTRAPARAMS="--log-level DEBUG"
 # EXTRAPARAMS="--top 10"
 
 
@@ -68,10 +68,13 @@ SKIP_AFTER=
 SKIP_DONE=1
 
 # Run in slurm, only applies to the gapipe-run command, only used with the "submit" verb
-BATCH_PARTITION="med"
-# BATCH_PARTITION="v100"
-BATCH_PARAMS="--batch slurm --partition ${BATCH_PARTITION} --cpus 4 --mem 12G"
-BATCH_ARRAY_PARAMS="--array 0-1023"
+BATCH_PARAMS="--batch slurm --partition ${BATCH_PARTITION} --cpus 2 --mem 12G"
+
+BATCH_PARTITION="v100"
+BATCH_ARRAY_PARAMS="--array 0-31"
+
+# BATCH_PARTITION="med"
+# BATCH_ARRAY_PARAMS="--array 0-1023"
 
 # This is the input product to the pipeline
 # TODO: move this to the config files, use pfsCalibrated as default
@@ -419,10 +422,11 @@ FNR==NR { exclude[stem($0)]; next }
 #!/bin/bash
 #SBATCH --job-name=gapipe_run
 #SBATCH --output=logs/%x-%A_%a.out
-#SBATCH --time=02:00:00
+#SBATCH --time=04:00:00
 #SBATCH --partition=${BATCH_PARTITION}
-#SBATCH --cpus-per-task=4
+#SBATCH --cpus-per-task=2
 #SBATCH --mem=12G
+#SBATCH --overcommit
 
 # run it as sbatch --array=0-7 ${sbatch_script}
 
