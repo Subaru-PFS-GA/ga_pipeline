@@ -11,6 +11,10 @@ if [[ -f "~/.bashrc" ]]; then
     source ~/.bashrc
 fi
 
+# Get current script directory
+export GAPIPE_BIN="$(dirname $(realpath "${BASH_SOURCE[0]}"))"
+export GAPIPE_SOURCE="$(dirname "$GAPIPE_BIN")"
+
 # Parse arguments
 
 PARAMS=""
@@ -49,9 +53,9 @@ GAPIPE_LSST="0"
 
 # Source environment configs
 
-if [[ -f "./configs/envs/$GAPIPE_ENV" ]]; then
+if [[ -f "$GAPIPE_SOURCE/configs/envs/$GAPIPE_ENV" ]]; then
     echo "Sourcing environment file $GAPIPE_ENV"
-    source "./configs/envs/$GAPIPE_ENV"
+    source "$GAPIPE_SOURCE/configs/envs/$GAPIPE_ENV"
 else
     echo "Environment file for $GAPIPE_ENV not found. "
     exit 1
@@ -139,6 +143,7 @@ CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES"
 
 GAPIPE_DEBUGPORT="$GAPIPE_DEBUGPORT"
 GAPIPE_ROOT="$GAPIPE_ROOT"
+GAPIPE_BIN="$GAPIPE_BIN"
 GAPIPE_LSST="$GAPIPE_LSST"
 GAPIPE_USE_BUTLER="$GAPIPE_USE_BUTLER"
 GAPIPE_DATAROOT="$GAPIPE_DATAROOT"
@@ -177,38 +182,39 @@ git config --local filter.ipynb_stripout.required true
 export OMP_NUM_THREADS=4       # For OpenMP-based libraries
 export MKL_NUM_THREADS=4       # For Intel MKL
 export OPENBLAS_NUM_THREADS=4  # For OpenBLAS
+export HDF5_USE_FILE_LOCKING=FALSE
 
 # Register entrypoint functions
 
 # Import pfsspec-related data products such as synthetic stellar grids
 function pfsspec-import() {
     set -o noglob
-    `realpath ./bin/wrap` "-m pfs.ga.pfsspec.core.scripts.import_" "$@"
+    "$GAPIPE_BIN/wrap" "-m pfs.ga.pfsspec.core.scripts.import_" "$@"
     set +o noglob
 }
 export -f pfsspec-import
 
 # Search and show information about PFS data products
 function gapipe-repo() {
-    `realpath ./bin/wrap` "-m pfs.ga.pipeline.scripts.repo.reposcript" "$@"
+    "$GAPIPE_BIN/wrap" "-m pfs.ga.pipeline.scripts.repo.reposcript" "$@"
 }
 export -f gapipe-repo
 
 # Configure GA 1D pipeline tasks for a list of data products
 function gapipe-configure() {
-    `realpath ./bin/wrap` "-m pfs.ga.pipeline.scripts.configure.configurescript" "$@"
+    "$GAPIPE_BIN/wrap" "-m pfs.ga.pipeline.scripts.configure.configurescript" "$@"
 }
 export -f gapipe-configure
 
 # Run the GA 1D pipeline on a single task
 function gapipe-run() {
-    `realpath ./bin/wrap` "-m pfs.ga.pipeline.scripts.run.runscript" "$@"
+    "$GAPIPE_BIN/wrap" "-m pfs.ga.pipeline.scripts.run.runscript" "$@"
 }
 export -f gapipe-run
 
 # Compile a GA catalog from a GA pipeline run
 function gapipe-catalog() {
-    `realpath ./bin/wrap` "-m pfs.ga.pipeline.scripts.catalog.catalogscript" "$@"
+    "$GAPIPE_BIN/wrap" "-m pfs.ga.pipeline.scripts.catalog.catalogscript" "$@"
 }
 export -f gapipe-catalog
 
@@ -221,20 +227,20 @@ export -f kurucz-init
 
 # Kurucz-torch broker process
 function kurucz-broker() {
-    config=$(realpath ./configs/kurucz-torch/volta04)
+    config=$(realpath "$GAPIPE_SOURCE/configs/kurucz-torch/volta04")
     pushd "${KURUCZ_ROOT}" > /dev/null
     echo "Starting Kurucz-torch broker..."
-    ./bin/kurucz-broker start --config "$config/common.yaml" "$config/broker.yaml"
+    $GAPIPE_BIN/kurucz-broker start --config "$config/common.yaml" "$config/broker.yaml"
     popd > /dev/null
 }
 export -f kurucz-broker
 
 # Kurucz-torch worker process
 function kurucz-worker() {
-    config=$(realpath ./configs/kurucz-torch/volta04)
+    config=$(realpath "$GAPIPE_SOURCE/configs/kurucz-torch/volta04")
     pushd "${KURUCZ_ROOT}" > /dev/null
     echo "Starting Kurucz-torch worker..."
-    ./bin/kurucz-worker start --config "$config/common.yaml" "$config/worker.yaml"
+    $GAPIPE_BIN/kurucz-worker start --config "$config/common.yaml" "$config/worker.yaml"
     popd > /dev/null
 }
 export -f kurucz-worker
