@@ -3,8 +3,6 @@ from copy import deepcopy
 from datetime import datetime
 from types import SimpleNamespace
 
-from hypothesis import target
-
 from pfs.ga.pfsspec.survey.pfs.datamodel import *
 
 from pfs.ga.common.util.astro import *
