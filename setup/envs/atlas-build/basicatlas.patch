@@ -1,21 +1,114 @@
+diff --git a/compile.com b/compile.com
+index 406205a..8416337 100644
+--- a/compile.com
++++ b/compile.com
+@@ -8,8 +8,11 @@ for c in "${required[@]}"; do
+ done
+ 
+ # Remove weak lines from the TiO linelist
+-if [ ! -f data/synthe_files/tiototo.original.asc ]; then
+-    python data/linelists/reduce_tio.py -2.5
++# Line lists are processed only when BASICATLAS_LINELISTS is 1 (default)
++# The marker is written when the reduction finishes, so that an interrupted reduction is
++# done again (it reads tiototo.original.asc once that exists)
++if [[ "${BASICATLAS_LINELISTS:-1}" == "1" && ! -f data/synthe_files/tiototo.reduced ]]; then
++    python data/linelists/reduce_tio.py -2.5 && touch data/synthe_files/tiototo.reduced
+ fi
+ 
+ # Compile DFSYNTHE and satellite packages
+@@ -23,37 +26,60 @@ ifx -o bin/kappa9.exe src/kappa9.for -save
+ ifx -o bin/kapreadts.exe src/kapreadts.for -save
+ 
+ # Repack DFSYNTHE lines
++# Line lists are processed only when BASICATLAS_LINELISTS is 1 (default)
++# Each list is repacked only if its output is missing, so that a rerun does not repack it again.
++# Files left by an interrupted repack are removed first.
++if [[ "${BASICATLAS_LINELISTS:-1}" == "1" ]]; then
+ ifx -o bin/repackdi.exe src/repackdi.for
++if [[ ! -f data/dfsynthe_files/diatomicsdf.bin ]]; then
++rm -f fort.*
+ ln -s data/dfsynthe_files/diatomicsiwl.bin fort.11
+ bin/repackdi.exe
+ mv fort.12 data/dfsynthe_files/diatomicsdf.bin
+ rm fort.*
++fi
+ ifx -o bin/repacklow.exe src/repacklow.for
++if [[ ! -f data/dfsynthe_files/lowlinesdf.bin ]]; then
++rm -f fort.*
+ ln -s data/dfsynthe_files/lowlines.bin fort.11
+ bin/repacklow.exe
+ mv fort.12 data/dfsynthe_files/lowlinesdf.bin
+ rm fort.*
++fi
+ ifx -o bin/repackhi.exe src/repackhi.for
++if [[ ! -f data/dfsynthe_files/highlinesdf.bin ]]; then
++rm -f fort.*
+ ln -s data/dfsynthe_files/highlines.bin fort.11
+ bin/repackhi.exe
+ mv fort.12 data/dfsynthe_files/highlinesdf.bin
+ rm fort.*
++fi
+ ifx -o bin/repacktio.exe src/repacktio.for
++if [[ ! -f data/dfsynthe_files/tiolinesdf.bin ]]; then
++rm -f fort.*
+ ln -s data/dfsynthe_files/tioschwenke.bin fort.11
+ bin/repacktio.exe
+ mv fort.12 data/dfsynthe_files/tiolinesdf.bin
+ rm fort.*
++fi
+ ifx -o bin/repackh2o.exe src/repackh2o.for
++if [[ ! -f data/dfsynthe_files/h2olinesdf.bin ]]; then
++rm -f fort.*
+ ln -s data/dfsynthe_files/h2ofastfix.bin fort.11
+ bin/repackh2o.exe
+ mv fort.12 data/dfsynthe_files/h2olinesdf.bin
+ rm fort.*
++fi
+ ifx -o bin/repacknlte.exe src/repacknlte.for
++if [[ ! -f data/dfsynthe_files/nltelinesdf.bin ]]; then
++rm -f fort.*
+ ln -s data/dfsynthe_files/nltelines.asc fort.11
+ bin/repacknlte.exe>repacknlte.out
+ mv fort.19 data/dfsynthe_files/nltelinesdf.bin
+ rm fort.*
+ rm repacknlte.out
++fi
++fi
+ 
+ # Patch ATLAS-9 to
+ #   (1) Save additional output in the iteration summary table
+diff --git a/download.com b/download.com
+index f395d80..056f30d 100644
 --- a/download.com
 +++ b/download.com
-@@ -18,6 +18,14 @@
+@@ -18,6 +18,26 @@ if [[ ! -f "$FILENAME" ]]; then
      fi
  fi
  
 +# Line lists are downloaded and unpacked only when BASICATLAS_LINELISTS is 1 (default)
 +# Set BASICATLAS_LINELISTS=0 when the line lists are supplied separately
 +function download_linelist() {
++    # Download into <file>.part and rename it when complete, so that an interrupted
++    # download is resumed (wget -c) instead of taken for a complete file
 +    if [[ "${BASICATLAS_LINELISTS:-1}" == "1" ]]; then
-+        wget "$@"
++        local target="" args=()
++        while [[ $# -gt 0 ]]; do
++            case "$1" in
++                -O) target="$2"; shift 2;;
++                -nc) shift;;
++                *) args+=("$1"); shift;;
++            esac
++        done
++        if [[ ! -f "${target}" ]]; then
++            wget -c "${args[@]}" -O "${target}.part" && mv "${target}.part" "${target}"
++        fi
 +    fi
 +}
 +
  wget -nc -nv -O data/dfsynthe_files/continua.dat  http://kurucz.harvard.edu/programs/newdf/continua.dat
  wget -nc -nv -O data/dfsynthe_files/molecules.dat http://wwwuser.oats.inaf.it/castelli/sources/dfsynthe/molecules.dat
  wget -nc -nv -O data/dfsynthe_files/pfiron.dat http://kurucz.harvard.edu/atoms/pf/pfiron.dat
-@@ -29,17 +37,17 @@
+@@ -29,17 +49,17 @@ wget -nc -nv -O src/dfsortp.for http://wwwuser.oats.inaf.it/castelli/sources/dfs
  wget -nc -nv -O src/separatedf.for http://wwwuser.oats.inaf.it/castelli/sources/dfsynthe/separatedf.for
  
  
@@ -39,7 +132,7 @@
  wget -nc -nv -O src/repacknlte.for http://wwwuser.oats.inaf.it/castelli/sources/dfsynthe/repacknlte.for
  
  
-@@ -53,27 +61,27 @@
+@@ -53,27 +73,27 @@ wget -nc -nv -O data/atlas_files/molecules.dat https://wwwuser.oats.inaf.it/cast
  wget -nc -nv -O src/atlas9mem.for https://wwwuser.oats.inaf.it/castelli/sources/atlas9g/atlas9mem.for
  
  
@@ -62,6 +155,8 @@
 -wget -nc -nv -O data/synthe_files/sioex.asc http://kurucz.harvard.edu/linelists/linesmol/sioex.asc
 -wget -nc -nv -O data/synthe_files/sioxx.asc http://kurucz.harvard.edu/linelists/linesmol/sioxx.asc
 -wget -nc -nv -O data/synthe_files/tiototo.asc http://kurucz.harvard.edu/molecules/tio/tiototo.asc
+-
+-wget -nc -nv -O data/synthe_files/gfall08oct17.dat http://kurucz.harvard.edu/linelists/gfnew/gfall08oct17.dat
 +download_linelist -nc -nv -O data/synthe_files/nh.asc http://kurucz.harvard.edu/linelists/linesmol/nh.asc
 +download_linelist -nc -nv -O data/synthe_files/ohupdate.asc http://kurucz.harvard.edu/molecules/oh/ohupdate.asc
 +download_linelist -nc -nv -O data/synthe_files/sihax.asc http://kurucz.harvard.edu/molecules/sih/sihax.asc
@@ -81,13 +176,12 @@
 +download_linelist -nc -nv -O data/synthe_files/sioex.asc http://kurucz.harvard.edu/linelists/linesmol/sioex.asc
 +download_linelist -nc -nv -O data/synthe_files/sioxx.asc http://kurucz.harvard.edu/linelists/linesmol/sioxx.asc
 +download_linelist -nc -nv -O data/synthe_files/tiototo.asc http://kurucz.harvard.edu/molecules/tio/tiototo.asc
- 
--wget -nc -nv -O data/synthe_files/gfall08oct17.dat http://kurucz.harvard.edu/linelists/gfnew/gfall08oct17.dat
++
 +download_linelist -nc -nv -O data/synthe_files/gfall08oct17.dat http://kurucz.harvard.edu/linelists/gfnew/gfall08oct17.dat
  
  wget -nc -nv -O data/synthe_files/molecules.dat http://kurucz.harvard.edu/programs/synthe/molecules.dat
  wget -nc -nv -O data/synthe_files/continua.dat http://kurucz.harvard.edu/programs/synthe/continua.dat
-@@ -91,5 +99,12 @@
+@@ -91,5 +111,12 @@ wget -nc -nv -O src/synthe.for http://wwwuser.oats.inaf.it/castelli/sources/synt
  wget -nc -nv -O src/spectrv.for http://wwwuser.oats.inaf.it/castelli/sources/syntheg/spectrv.for
  
  
@@ -102,69 +196,3 @@
 +        fi
 +    done
 +fi
---- a/compile.com
-+++ b/compile.com
-@@ -8,7 +8,8 @@
- done
- 
- # Remove weak lines from the TiO linelist
--if [ ! -f data/synthe_files/tiototo.original.asc ]; then
-+# Line lists are processed only when BASICATLAS_LINELISTS is 1 (default)
-+if [[ "${BASICATLAS_LINELISTS:-1}" == "1" && ! -f data/synthe_files/tiototo.original.asc ]]; then
-     python data/linelists/reduce_tio.py -2.5
- fi
- 
-@@ -23,37 +24,53 @@
- ifx -o bin/kapreadts.exe src/kapreadts.for -save
- 
- # Repack DFSYNTHE lines
-+# Line lists are processed only when BASICATLAS_LINELISTS is 1 (default)
-+# Each list is repacked only if its output is missing, so that a rerun does not repack it again
-+if [[ "${BASICATLAS_LINELISTS:-1}" == "1" ]]; then
- ifx -o bin/repackdi.exe src/repackdi.for
-+if [[ ! -f data/dfsynthe_files/diatomicsdf.bin ]]; then
- ln -s data/dfsynthe_files/diatomicsiwl.bin fort.11
- bin/repackdi.exe
- mv fort.12 data/dfsynthe_files/diatomicsdf.bin
- rm fort.*
-+fi
- ifx -o bin/repacklow.exe src/repacklow.for
-+if [[ ! -f data/dfsynthe_files/lowlinesdf.bin ]]; then
- ln -s data/dfsynthe_files/lowlines.bin fort.11
- bin/repacklow.exe
- mv fort.12 data/dfsynthe_files/lowlinesdf.bin
- rm fort.*
-+fi
- ifx -o bin/repackhi.exe src/repackhi.for
-+if [[ ! -f data/dfsynthe_files/highlinesdf.bin ]]; then
- ln -s data/dfsynthe_files/highlines.bin fort.11
- bin/repackhi.exe
- mv fort.12 data/dfsynthe_files/highlinesdf.bin
- rm fort.*
-+fi
- ifx -o bin/repacktio.exe src/repacktio.for
-+if [[ ! -f data/dfsynthe_files/tiolinesdf.bin ]]; then
- ln -s data/dfsynthe_files/tioschwenke.bin fort.11
- bin/repacktio.exe
- mv fort.12 data/dfsynthe_files/tiolinesdf.bin
- rm fort.*
-+fi
- ifx -o bin/repackh2o.exe src/repackh2o.for
-+if [[ ! -f data/dfsynthe_files/h2olinesdf.bin ]]; then
- ln -s data/dfsynthe_files/h2ofastfix.bin fort.11
- bin/repackh2o.exe
- mv fort.12 data/dfsynthe_files/h2olinesdf.bin
- rm fort.*
-+fi
- ifx -o bin/repacknlte.exe src/repacknlte.for
-+if [[ ! -f data/dfsynthe_files/nltelinesdf.bin ]]; then
- ln -s data/dfsynthe_files/nltelines.asc fort.11
- bin/repacknlte.exe>repacknlte.out
- mv fort.19 data/dfsynthe_files/nltelinesdf.bin
- rm fort.*
- rm repacknlte.out
-+fi
-+fi
- 
- # Patch ATLAS-9 to
- #   (1) Save additional output in the iteration summary table

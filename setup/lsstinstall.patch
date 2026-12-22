@@ -1,8 +1,7 @@
 diff --git a/scripts/lsstinstall b/scripts/lsstinstall
-index 68796f7..0f5e75c 100755
 --- a/scripts/lsstinstall
 +++ b/scripts/lsstinstall
-@@ -166,7 +166,7 @@ run_curl () {
+@@ -197,7 +197,7 @@
      # If running interactively, output progress
      [ -t 1 ] && _opt="-#"
      # Fail on error, follow redirects, and retry on transient errors
@@ -11,7 +10,7 @@ index 68796f7..0f5e75c 100755
  }
  
  # Activate conda, installing if necessary
-@@ -223,7 +223,7 @@ run_conda () {
+@@ -254,7 +254,7 @@
      for c in $channels; do
          set -- -c "$c" "$@"
      done
@@ -20,4 +19,38 @@ index 68796f7..0f5e75c 100755
  }
  
  # Determine rubin-env version
-get_rubin_env_version
+@@ -359,12 +359,21 @@
+ fi
+ rubinenv_name="${rubinenv_name}${python_suffix}"
+ 
+-if [ -d "$conda_path/envs/$rubinenv_name" ]; then
++# conda writes conda-meta/history when the transaction ends, so an environment
++# whose creation was killed has no history file and is created again
++if [ -f "$conda_path/envs/$rubinenv_name/conda-meta/history" ]; then
+     echo "Using existing environment $rubinenv_name"
+     if [ "$update" = true ] && [ "$exact" != true ] && [ -z "$env_hash" ]; then
+         echo "Updating $rubinenv_pkg=$rubinenv_version"
+         run_conda update -y -n "$rubinenv_name" \
+             "$rubinenv_pkg=$rubinenv_version" ${python_pin:+python=$python_pin}
++    elif [ "$exact" != true ] && [ -z "$env_hash" ]; then
++        # Install the missing packages of an interrupted install, nothing
++        # changes in a complete environment
++        echo "Completing $rubinenv_pkg=$rubinenv_version"
++        run_conda install -y -n "$rubinenv_name" \
++            "$rubinenv_pkg=$rubinenv_version" ${python_pin:+python=$python_pin} \
++            || fail "Unable to complete conda environment ${rubinenv_name}"
+     fi
+ elif [ "$exact" = true ] || [ -n "$env_hash" ]; then
+     env_file="${eups_tag}.env"
+@@ -443,7 +452,10 @@
+ elif [ -f "$callback_folder/$hook" ]; then
+     echo "Callback already installed"
+ else
+-    run_curl -o "$callback_folder/$hook" "$hook_url"
++    # Download to a temporary file so that an interrupted download is not
++    # taken for an installed callback
++    run_curl -o "$callback_folder/$hook.part" "$hook_url" \
++        && mv "$callback_folder/$hook.part" "$callback_folder/$hook"
+ fi
+ # Create load scripts
+ source_cmd=source

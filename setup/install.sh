@@ -36,6 +36,8 @@ LSST_CONDA_DIR="./conda"                        # LSST conda installation direct
 LSST_CONDA_ENV=""                               # LSST conda environment name, if GAPIPE_LSST is set to 1
 PFS_PIPE2D_VERSION="w.2026.14"                  # PFS PIPE2D version to install, if GAPIPE_LSST is set to 1
 PFS_EUPS_PKGROOT="https://hscpfs.mtk.nao.ac.jp/pfs-drp-2d/Linux64"
+LSST_EUPS_RETRIES=3                             # Attempts of each eups distrib install, EUPS itself does not retry downloads
+LSST_EUPS_RETRY_WAIT=60                         # Seconds to wait between the attempts
 
 # Conda environments. Each environment has a directory under setup/envs with
 #   conda.txt       conda packages to create the environment from (conda --file format)
@@ -59,6 +61,7 @@ BASICATLAS_RESTARTS_GDRIVE_ID="1xBhLEdUBZTjtHHg110FVH6G-rYFaPHTk"  # Google Driv
 KURUCZ_CONDA_ENV="kurucz-torch"                 # Conda environment name
 KURUCZ_ENV_DIR="kurucz-torch"                   # Environment directory, relative to setup/envs
 KURUCZ_TORCH_LATEST=0                           # 1 for the latest (untested) torch and CUDA instead of the pinned versions
+KURUCZ_CUDA_VERSION="12.6"                      # CUDA version the environment is solved for (CONDA_OVERRIDE_CUDA), so it installs without a GPU
 
 # kurucz-torch spectrum service settings written into configs/kurucz-torch/default of ga_pipeline.
 # Empty values are set after parsing the arguments, because they depend on GAPIPE_ROOT.
@@ -113,7 +116,6 @@ function print_header() {
 
 # Parse command-line arguments
 function parse_args() {
-    PARAMS=""
 
     while (( "$#" )); do
         case "$1" in
@@ -198,6 +200,10 @@ function parse_args() {
             KURUCZ_TORCH_LATEST=1
             shift
             ;;
+        --kurucz-cuda)
+            KURUCZ_CUDA_VERSION="$2"
+            shift 2
+            ;;
         --source)
             GAPIPE_PACKAGE="SOURCE"
             shift
@@ -214,9 +220,14 @@ function parse_args() {
             shift
             break
             ;;
-        *) # preserve all other arguments
-            PARAMS="$PARAMS $1"
-            shift
+        -h|--help)
+            print_usage
+            exit 0
+            ;;
+        *) # stop on anything unknown, rather than install with the defaults
+            echo "Unknown option: $1" >&2
+            echo "Run $0 --help for the list of options." >&2
+            exit 1
             ;;
         esac
     done
@@ -225,8 +236,16 @@ function parse_args() {
 function print_usage() {
     echo "Usage: $0 [options]"
     echo "Options:"
+    echo "  -h, --help            Show this help and exit"
     echo "  --debug               Enable debug mode"
     echo "  -d, --dir <dir>       Installation directory (default: $GAPIPE_ROOT)"
+    echo "  --upgrade             Upgrade an existing installation: update the conda environments,"
+    echo "                        reset the repositories to the latest commit, rebuild BasicATLAS"
+    echo "  -f, --force           Install into an existing directory and complete an interrupted"
+    echo "                        installation: run lsstinstall again, update the conda environments,"
+    echo "                        clone incomplete repositories again, run the init scripts again,"
+    echo "                        rebuild BasicATLAS. Completed downloads, EUPS packages and local"
+    echo "                        changes of the repositories are kept."
     echo "  -t, --tag <tag>       Git tag/branch to install (default: $GAPIPE_TAG)"
     echo "  --conda-dir <dir>     Conda installation directory (default: $GAPIPE_CONDA_DIR)"
     echo "  -e, --env <env>       Conda environment name (default: $GAPIPE_CONDA_ENV)"
@@ -249,6 +268,8 @@ function print_usage() {
     echo "  --no-kurucz-torch     Do not install kurucz-torch"
     echo "  --kurucz-torch-latest Install kurucz-torch with the latest torch and CUDA instead of"
     echo "                        the pinned versions (untested, for hardware newer than the V100)"
+    echo "  --kurucz-cuda <ver>   CUDA version the kurucz-torch environment is solved for, also on"
+    echo "                        machines without a GPU (default: $KURUCZ_CUDA_VERSION)"
 }
 
 function print_summary() {
@@ -477,6 +498,65 @@ function git_clone() {
     run_cmd "popd > /dev/null"
 }
 
+function is_git_checkout() {
+    # Return 0 if a directory is the top of a git repository with a commit checked
+    # out and a non-empty index. An interrupted clone has neither: git writes the
+    # index when the checkout finishes.
+    # $1: directory
+
+    local dir="$1"
+    local top
+
+    # Make sure the repository is the directory itself, not one above it
+    top="$(git -C "${dir}" rev-parse --show-toplevel 2> /dev/null)" || return 1
+    [[ "$(realpath "${top}")" == "$(realpath "${dir}")" ]] || return 1
+
+    git -C "${dir}" rev-parse --verify --quiet HEAD > /dev/null 2>&1 || return 1
+    [[ -n "$(git -C "${dir}" ls-files 2> /dev/null | head -n 1)" ]]
+}
+
+function check_module_dir() {
+    # Make sure that an existing module directory is a complete git checkout. With
+    # --force, an incomplete one, e.g. an interrupted clone, is removed so that it is
+    # cloned again; without --force, the installation stops. A complete checkout is
+    # left as it is.
+    # $1: directory
+
+    local dir="$1"
+
+    if [[ ! -d "${dir}" ]] || is_git_checkout "${dir}"; then
+        return 0
+    fi
+
+    if [[ $GAPIPE_FORCE -eq 1 ]]; then
+        log_warning "${dir} is not a complete git checkout, probably an interrupted clone. Removing it to clone it again, --force is set."
+        run_cmd "rm -rf \"${dir}\""
+    else
+        log_error "${dir} is not a complete git checkout, probably an interrupted clone. Run the installer with --force to clone it again."
+        exit 1
+    fi
+}
+
+function init_missing_submodules() {
+    # Initialize the submodules that are missing, e.g. after an interrupted recursive
+    # clone, and check them out to the given branch. Submodules that are already
+    # checked out are not changed.
+    # Assume the git repo is the current working directory
+    # $1: branch to check the initialized submodules out to
+
+    local branch="$1"
+    local repo_name
+    local sm_path
+    repo_name="$(basename "$(pwd)")"
+
+    # git submodule status marks the submodules that are not initialized with -
+    for sm_path in $(git submodule status 2> /dev/null | awk '/^-/ {print $2}'); do
+        log_info "Initializing missing submodule ${sm_path} of ${repo_name}."
+        run_cmd "git submodule update --init --recursive -- \"${sm_path}\"" "git_submodule_${repo_name}.log"
+        run_cmd "git -C \"${sm_path}\" checkout \"${branch}\"" "git_submodule_${repo_name}.log"
+    done
+}
+
 function git_checkout() {
     # Check out the specified git tag
     # Assume the git repo is the current working directory
@@ -605,6 +685,27 @@ function install_conda() {
     run_cmd "rm -f ./miniforge.sh"
 }
 
+function check_conda_dir() {
+    # Make sure that an existing conda directory contains conda. With --force, an
+    # interrupted Miniforge installation is removed, so that it is installed again,
+    # but only if it has no environments yet. Otherwise the installation stops.
+    # $1: conda directory
+
+    local conda_dir="$1"
+
+    if [[ ! -d "${conda_dir}" || -x "${conda_dir}/bin/conda" ]]; then
+        return 0
+    fi
+
+    if [[ $GAPIPE_FORCE -eq 1 && -z "$(ls -A "${conda_dir}/envs" 2> /dev/null)" ]]; then
+        log_warning "${conda_dir} does not contain conda, probably an interrupted installation. Removing it to install conda again, --force is set."
+        run_cmd "rm -rf \"${conda_dir}\""
+    else
+        log_error "${conda_dir} does not contain conda, probably an interrupted installation. Run the installer with --force to install conda again, or remove the directory."
+        exit 1
+    fi
+}
+
 function update_conda() {
     log_warning "Updating the conda installation itself is not implemented yet, skipping."
 }
@@ -635,7 +736,10 @@ function is_conda_env() {
 
     env_prefix="$(get_conda_env_prefix "${conda_dir}" "${env_name}")"
 
-    if [[ -d "${env_prefix}/conda-meta" ]]; then
+    # conda writes conda-meta/history when a transaction ends and uses it as the
+    # marker of an environment, so an environment whose creation was interrupted
+    # does not count and is created again
+    if [[ -f "${env_prefix}/conda-meta/history" ]]; then
         log_debug "Conda environment ${env_name} exists in ${conda_dir}."
         return 0
     else
@@ -706,10 +810,11 @@ function ensure_conda_env() {
     fi
 
     if is_conda_env "${conda_dir}" "${env_name}"; then
-        if [[ "${update_policy}" == "always" || $GAPIPE_UPGRADE -eq 1 ]]; then
+        # Updating installs the packages that are missing, e.g. after an interrupted update
+        if [[ "${update_policy}" == "always" || $GAPIPE_UPGRADE -eq 1 || $GAPIPE_FORCE -eq 1 ]]; then
             update_conda_env "${conda_dir}" "${env_name}" "${spec_file}"
         else
-            log_info "Conda environment ${env_name} already exists, skipping. Use --upgrade to update it."
+            log_info "Conda environment ${env_name} already exists, skipping. Use --upgrade or --force to update it."
             return 0
         fi
     elif [[ "${create_policy}" == "never" ]]; then
@@ -832,9 +937,53 @@ function run_shebangtron() {
     run_cmd "curl -sSL \"https://raw.githubusercontent.com/lsst/shebangtron/main/shebangtron\" | python"
 }
 
+function is_eups_package_installed() {
+    # Return 0 if an EUPS package is installed with any of the given versions or tags
+    # $1: package name, remaining arguments: versions or tags
+
+    local package="$1"
+    shift
+
+    # eups list <package> lists the versions and tags of that package only
+    local listing
+    listing="$(eups list "${package}" 2> /dev/null)" || return 1
+
+    local v
+    for v in "$@"; do
+        if grep -qwF -- "${v}" <<< "${listing}"; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+function eups_distrib_install() {
+    # Run eups distrib install, with retries. EUPS downloads the packages without
+    # retrying. The packages that an attempt installed are kept, so the next attempt,
+    # or a rerun of the installer, only downloads the packages that are still missing.
+    # $1: package name, remaining arguments: passed to eups distrib install
+
+    local package="$1"
+    shift
+
+    local attempt
+    for (( attempt = 1; attempt <= LSST_EUPS_RETRIES; attempt++ )); do
+        if run_cmd "eups distrib install ${package} $*" "eups_install.log"; then
+            return 0
+        fi
+        if (( attempt < LSST_EUPS_RETRIES )); then
+            log_warning "Installing EUPS package ${package} failed (attempt ${attempt} of ${LSST_EUPS_RETRIES}), retrying in ${LSST_EUPS_RETRY_WAIT} s."
+            sleep "${LSST_EUPS_RETRY_WAIT}"
+        fi
+    done
+
+    log_error "Installing EUPS package ${package} failed after ${LSST_EUPS_RETRIES} attempts. Run the installer again with --force to continue."
+    exit 1
+}
+
 function install_lsst_eups_packages() {
     # Install the LSST packages using EUPS
-    
+
     tag="$(echo "$1" | sed 's/\./_/g')"
     pkgs="$2"
     from_source=false
@@ -844,17 +993,15 @@ function install_lsst_eups_packages() {
         log_error "Installing EUPS packages from source is not implemented yet."
         exit 2
     fi
-      
+
     # Install the packages using EUPS by tag
     for package in ${pkgs}; do
-        eups list 2> /dev/null | grep "${package}" | grep -q "$tag" && {
+        if is_eups_package_installed "${package}" "${tag}"; then
             log_info "EUPS package ${package} is already installed. Skipping."
-        } || {
+        else
             log_info "Installing EUPS package $package $tag"
-            run_cmd \
-                "eups distrib install "$package" -t "${tag}" --no-server-tags" \
-                "eups_install.log"
-        }
+            eups_distrib_install "${package}" -t "${tag}" --no-server-tags
+        fi
     done
 
     run_shebangtron
@@ -905,12 +1052,21 @@ function install_lsst() {
 
     run_cmd "popd > /dev/null"
 
-    if [[ $? -ne 0 ]]; then
-        log_error "LSST installation failed."
+    if ! is_lsst_installed "${lsst_dir}" "${lsst_conda_dir}" "${lsst_env}"; then
+        log_error "LSST installation is incomplete, see lsstinstall.log."
         exit 1
     else
         log_info "LSST installation completed successfully."
     fi
+}
+
+function is_lsst_installed() {
+    # Return 0 if the LSST installation is complete: lsstinstall writes the
+    # load scripts last, and conda writes conda-meta/history when an
+    # environment is created completely
+    # $1: LSST directory, $2: conda directory, $3: conda environment name
+
+    [[ -f "$1/loadLSST.bash" && -f "$2/envs/$3/conda-meta/history" ]]
 }
 
 function upgrade_lsst() {
@@ -952,15 +1108,15 @@ function install_pfs_eups_packages() {
 
     # Install the packages using EUPS by version number
     # Here version is the LSST version, e.g. w.2025.23, including dots and not underscores
+    # A package also counts as installed with the LSST tag of the same week, e.g. w_2025_23,
+    # which is how afw is installed as a dependency of the LSST packages.
     for package in ${pkgs}; do
-        eups list 2> /dev/null | grep "${package}" | grep -q "$version" && {
+        if is_eups_package_installed "${package}" "${version}" "${version//./_}"; then
             log_info "EUPS package ${package} is already installed. Skipping."
-        } || {
+        else
             log_info "Installing EUPS package $package $version"
-            run_cmd \
-                "eups distrib install $package $version" \
-                "eups_install.log"
-        }
+            eups_distrib_install "${package}" "${version}"
+        fi
     done
 
     run_shebangtron
@@ -977,7 +1133,10 @@ function install_module_source()
 
     log_info "Installing and configuring ${module} from source."
 
-    # If the datamodel directory doesn't exist, clone the repository
+    # Remove an interrupted clone with --force, so that it is cloned again
+    check_module_dir "${module}"
+
+    # If the module directory doesn't exist, clone the repository
     if [[ ! -d "${module}" ]]; then
         git_clone "${repo}" ${module} 1
             
@@ -1037,7 +1196,12 @@ function install_pfsspec_source() {
 
     log_info "Installing and configuring pfsspec from source."
 
+    # Remove an interrupted clone with --force, so that it is cloned again
+    check_module_dir "ga_pfsspec"
+
+    local cloned=0
     if [[ ! -d "ga_pfsspec" ]]; then
+        cloned=1
         git_clone "${PFSSPEC_GITHUB}" ga_pfsspec 1
 
         run_cmd "pushd ga_pfsspec > /dev/null"
@@ -1074,6 +1238,27 @@ function install_pfsspec_source() {
     else
         log_info "pfsspec repository already exists. Skipping cloning."
     fi
+
+    # With --force, complete the installation of an existing repository, which
+    # might have been interrupted after cloning: initialize missing submodules,
+    # generate the environment file if it is missing, run the init script again.
+    if [[ -d "ga_pfsspec" && $GAPIPE_FORCE -eq 1 && $cloned -eq 0 ]]; then
+        log_info "Completing the pfsspec installation, --force is set."
+        run_cmd "pushd ga_pfsspec > /dev/null"
+
+        init_missing_submodules "${PFSSPEC_GIT_TAG}"
+
+        if [[ ! -f "./configs/envs/default.sh" ]]; then
+            generate_pfsspec_env_file
+        else
+            log_info "pfsspec environment file configs/envs/default.sh already exists, keeping it."
+        fi
+
+        log_info "Initializing the pfsspec environment."
+        run_cmd "bash -c \"source ./bin/init\"" "init_pfsspec.log"
+
+        run_cmd "popd > /dev/null"
+    fi
 }
 
 function install_basicatlas_source() {
@@ -1089,6 +1274,10 @@ function install_basicatlas_source() {
 
     # Activate build environment
     activate_conda_env "$(get_conda_dir)" "${ATLAS_BUILD_ENV}"
+
+    # Remove an interrupted clone with --force, so that it is cloned again.
+    # The data files are downloaded after the clone, so an interrupted clone has none.
+    check_module_dir "BasicATLAS"
 
     # The scripts are patched in place. Undo the patch before updating the
     # repository so that git can check out or reset the files.
@@ -1132,8 +1321,8 @@ function install_basicatlas_source() {
     run_cmd "source download.com <<< 'n'" "basicatlas_download.log"
 
     # Build the fortran code, unless already built
-    if is_basicatlas_built && [[ $GAPIPE_UPGRADE -eq 0 ]]; then
-        log_info "BasicATLAS is already built, skipping. Use --upgrade to rebuild it."
+    if is_basicatlas_built && [[ $GAPIPE_UPGRADE -eq 0 && $GAPIPE_FORCE -eq 0 ]]; then
+        log_info "BasicATLAS is already built, skipping. Use --upgrade or --force to rebuild it."
     else
         if [[ $GAPIPE_BASICATLAS_LINELISTS -eq 1 ]]; then
             log_info "Building BasicATLAS and processing the line lists. This will take a while."
@@ -1238,7 +1427,10 @@ function patch_basicatlas() {
     if git apply -p1 -R --check "${patch_file}" > /dev/null 2>&1; then
         log_info "BasicATLAS scripts are already patched."
     else
+        # Restore the original scripts first, in case an earlier version of the
+        # patch was applied. Only the installer changes these files.
         log_info "Patching BasicATLAS download and compile scripts."
+        run_cmd "git checkout -- download.com compile.com" "basicatlas_patch.log"
         run_cmd "git apply -p1 --verbose \"${patch_file}\"" "basicatlas_patch.log"
     fi
 }
@@ -1479,7 +1671,12 @@ function install_gapipe_source() {
 
     log_info "Installing and configuring gapipe."
 
+    # Remove an interrupted clone with --force, so that it is cloned again
+    check_module_dir "ga_pipeline"
+
+    local cloned=0
     if [[ ! -d "ga_pipeline" ]]; then
+        cloned=1
         git_clone "${GAPIPE_GITHUB}" ga_pipeline 1
 
         run_cmd "pushd ga_pipeline > /dev/null"
@@ -1503,6 +1700,24 @@ function install_gapipe_source() {
         log_info "Finished upgrading gapipe."
     else
         log_info "ga_pipeline repository already exists. Skipping cloning."
+    fi
+
+    # With --force, complete the installation of an existing repository, which
+    # might have been interrupted after cloning: generate the environment file
+    # if it is missing, run the init script again.
+    if [[ -d "ga_pipeline" && $GAPIPE_FORCE -eq 1 && $cloned -eq 0 ]]; then
+        log_info "Completing the gapipe installation, --force is set."
+        run_cmd "pushd ga_pipeline > /dev/null"
+
+        if [[ ! -f "./configs/envs/default" ]]; then
+            generate_gapipe_env_file
+        else
+            log_info "gapipe environment file configs/envs/default already exists, keeping it."
+        fi
+
+        run_cmd "bash -c \"source ./bin/init\"" "init_gapipe.log"
+
+        run_cmd "popd > /dev/null"
     fi
 
     # Generate the settings of the kurucz-torch spectrum service, unless they exist
@@ -1535,8 +1750,27 @@ function install_kurucz_torch_source() {
     else
         kurucz_spec="conda.txt"
     fi
+
+    # conda installs the CUDA builds of pytorch only where it detects a CUDA driver
+    # (the __cuda virtual package), which fails on machines without a GPU, e.g. login
+    # nodes, and when the detection itself fails. Give conda the CUDA version instead.
+    # Whether the driver can run it is checked when torch starts, not by the solver.
+    # A CONDA_OVERRIDE_CUDA set by the user is kept.
+    local set_cuda_override=0
+    if [[ -z "${CONDA_OVERRIDE_CUDA+x}" ]]; then
+        set_cuda_override=1
+        log_info "Solving the kurucz-torch environment for CUDA ${KURUCZ_CUDA_VERSION} (CONDA_OVERRIDE_CUDA)."
+        export CONDA_OVERRIDE_CUDA="${KURUCZ_CUDA_VERSION}"
+    else
+        log_info "Solving the kurucz-torch environment with CONDA_OVERRIDE_CUDA=${CONDA_OVERRIDE_CUDA} set by the user."
+    fi
+
     ensure_conda_env "$(get_conda_dir)" "${KURUCZ_CONDA_ENV}" \
         "$(get_env_dir "${KURUCZ_ENV_DIR}")" "${kurucz_spec}"
+
+    if [[ $set_cuda_override -eq 1 ]]; then
+        unset CONDA_OVERRIDE_CUDA
+    fi
 
     # Clone or update the git repository
     install_module_source "kurucz-torch" "${KURUCZ_TORCH_GITHUB}" "${KURUCZ_TORCH_GIT_TAG}"
@@ -1697,13 +1931,28 @@ if [[ $GAPIPE_LSST -eq 1 ]]; then
 
     log_info "LSST installation directory is set to ${lsst_dir}, conda directory is set to ${lsst_conda_dir}, and conda environment is set to ${lsst_conda_env}."
     
-    if [[ -d "${lsst_dir}" && $GAPIPE_UPGRADE -eq 0 ]]; then
-        log_info "LSST stack already installed, skipping task."
-    elif [[ -d "${lsst_dir}" && $GAPIPE_UPGRADE -eq 1 ]]; then
-        log_info "LSST stack already installed, but --upgrade option is set. Proceeding with upgrade."
-        upgrade_lsst "${lsst_dir}" "${lsst_conda_dir}" "${lsst_conda_env}" "${lsst_version}"
+    # Remove an interrupted Miniforge installation with --force
+    check_conda_dir "${lsst_conda_dir}"
+
+    # An incomplete stack, e.g. from an interrupted installation, is completed by
+    # running lsstinstall again: the patched lsstinstall reuses conda, creates the
+    # environment again if its creation was interrupted, and installs what is missing.
+    # With --force, lsstinstall always runs again.
+    if is_lsst_installed "${lsst_dir}" "${lsst_conda_dir}" "${lsst_conda_env}" && [[ $GAPIPE_FORCE -eq 0 ]]; then
+        if [[ $GAPIPE_UPGRADE -eq 1 ]]; then
+            log_info "LSST stack already installed, but --upgrade option is set. Proceeding with upgrade."
+            upgrade_lsst "${lsst_dir}" "${lsst_conda_dir}" "${lsst_conda_env}" "${lsst_version}"
+        else
+            log_info "LSST stack already installed, skipping task."
+        fi
     else
-        log_info "LSST stack not found, installing LSST stack version ${lsst_version}."
+        if [[ -d "${lsst_dir}" && $GAPIPE_FORCE -eq 1 ]]; then
+            log_info "LSST stack found, but --force option is set. Running the LSST installation again to complete it."
+        elif [[ -d "${lsst_dir}" ]]; then
+            log_warning "LSST stack in ${lsst_dir} is incomplete. Running the LSST installation again to complete it."
+        else
+            log_info "LSST stack not found, installing LSST stack version ${lsst_version}."
+        fi
         install_lsst "${lsst_dir}" "${lsst_conda_dir}" "${lsst_conda_env}" "${lsst_version}"
     fi
 
@@ -1740,6 +1989,7 @@ else
 
     # Check if conda is installed and if not, download and execute installer silently
     conda_dir=$(get_conda_dir)
+    check_conda_dir "${conda_dir}"
     if [[ -d "$conda_dir" && $GAPIPE_UPGRADE -eq 0 ]]; then
         log_info "Conda already installed, skipping task."
     elif [[ -d "$conda_dir" && $GAPIPE_UPGRADE -eq 1 ]]; then
