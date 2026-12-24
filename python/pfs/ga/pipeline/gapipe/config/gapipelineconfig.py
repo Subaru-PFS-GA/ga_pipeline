@@ -175,6 +175,7 @@ class GAPipelineConfig(RepoConfig):
         self.run_chemfit = False
 
         self.trace_args = {
+            'figure_output': 'files',           # Save figures to `files`, `memory` or `zip`
             'plot_exposures': None,
             'plot_exposures_spec': {
                 # Default plots for individual exposures

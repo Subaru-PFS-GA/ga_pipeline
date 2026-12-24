@@ -140,8 +140,8 @@ class TempFitStep(PipelineStep):
             trace.figdir = context.trace.figdir
             trace.logdir = context.trace.logdir
 
-            # Set the figure output file format
-            trace.figure_formats = context.trace.figure_formats
+            # Set the figure output file format and destination
+            trace.copy_figure_output(context.trace)
         else:
             trace = None
 

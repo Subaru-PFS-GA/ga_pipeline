@@ -352,6 +352,15 @@ class GAPipeline(Pipeline):
             return os.path.join(dir, self.config.figdir)
         else:
             return dir
+
+    def get_figure_archive_filename(self):
+        """
+        Return the name of the zip file that stores the figures belonging to the
+        product of this pipeline. It follows the name of the log file.
+        """
+
+        filename, _ = os.path.splitext(os.path.basename(self.get_product_logfile()))
+        return filename + '_figures.zip'
     
     def _get_log_message_step_start(self, name):
         return f'Executing GA pipeline step `{name}` for {self.__id}'

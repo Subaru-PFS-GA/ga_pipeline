@@ -78,6 +78,8 @@ The object ID filters, with the exception of `--patch` can be specified as a lis
 
 ## `gapipe-run`
 
+* **--figure-output** *files|zip*: save each figure into a separate file (`files`, default) or save all figures of an object into a single zip file (`zip`). Overrides the configuration file, where the same option is set as `trace_args = dict(figure_output = 'zip')`. The zip file is written next to the log file at the end of the run and named `{log file name}_figures.zip`. Any existing zip file is replaced.
+
 ## `gapipe-submit`
 
 # Configuration files

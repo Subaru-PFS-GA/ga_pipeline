@@ -4,6 +4,7 @@ import os
 import logging
 
 from pfs.ga.common.scripts import Batch, Progress
+from pfs.ga.pfsspec.core import Trace
 
 from ...gapipe import GAPipeline, GAPipelineTrace
 from ..pipelinescript import PipelineScript
@@ -25,11 +26,15 @@ class RunScript(PipelineScript, Batch, Progress):
         super().__init__(*args, **kwargs)
 
         self.__config_files = None
+        self.__figure_output = None     # Where to save figures, overrides the config
         self.__pipeline = None          # Pipeline object
         self.__trace = None             # Pipeline trace object
 
     def _add_args(self):
         self.add_arg('--config', type=str, nargs='+', help='Configuration files')
+        self.add_arg('--figure-output', type=str,
+                     choices=[Trace.FIGURE_OUTPUT_FILES, Trace.FIGURE_OUTPUT_ZIP],
+                     help='Save figures to separate files or to a single zip file for each object.')
 
         PipelineScript._add_args(self)
         Progress._add_args(self)
@@ -37,6 +42,7 @@ class RunScript(PipelineScript, Batch, Progress):
 
     def _init_from_args(self, args):
         self.__config_files = self.get_arg('config', args, self.__config_files)
+        self.__figure_output = self.get_arg('figure_output', args, self.__figure_output)
 
         PipelineScript._init_from_args(self, args)
         Progress._init_from_args(self, args)
@@ -106,6 +112,8 @@ class RunScript(PipelineScript, Batch, Progress):
             command += f' --config {config_file}'
             command += f' --no-log-to-console'
             command += f' --log-file {log_file}'
+            if self.__figure_output is not None:
+                command += f' --figure-output {self.__figure_output}'
 
             self._submit_job(command, item, job_name, output_dir=log_dir)
 
@@ -165,6 +173,8 @@ class RunScript(PipelineScript, Batch, Progress):
         self.__trace.init_from_args(self, config.trace_args)
         if self.plot_level is not None:
             self.__trace.plot_level = self.plot_level
+        if self.__figure_output is not None:
+            self.__trace.figure_output = self.__figure_output
         self.__trace.update(figdir=logdir, logdir=logdir, id=id)
 
         # Reconfigure logging according to the configuration

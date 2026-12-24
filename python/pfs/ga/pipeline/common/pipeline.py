@@ -8,6 +8,7 @@ except ModuleNotFoundError:
     debugpy = None
 
 from pfs.ga.common.scripts import Script
+from pfs.ga.pfsspec.core import Trace
 
 from ..util import Timer
 from .pipelineerror import PipelineError
@@ -113,6 +114,11 @@ class Pipeline():
     def get_loglevel(self):
         raise NotImplementedError()
 
+    def get_figure_archive_filename(self):
+        """Name of the zip file, within the figure directory, when figures are saved into an archive."""
+
+        return 'figures.zip'
+
     #endregion
     
     def create_context(self, state=None, trace=None):
@@ -161,12 +167,14 @@ class Pipeline():
         context = self.create_context(state=state, trace=self.__trace)
 
         # Execute the steps one by one
-        self.__execute_steps(steps, context)
+        try:
+            self.__execute_steps(steps, context)
+        finally:
+            # Buffered figures must be saved even if the execution is interrupted
+            self.__stop_tracing()
 
         # Clean up the state
         self.destroy_state(state)
-        
-        self.__stop_tracing()
 
         # Save exceptions to a file and reset them so that
         # they are not reported again on the driver script level
@@ -177,9 +185,26 @@ class Pipeline():
         if self.__trace is not None:
             logger.info(f'Tracing initialized. Figure directory is `{self.__config.figdir}`.')
 
+            # Do not mix in figures from any previous run
+            self.__trace.figure_buffer.clear()
+
     def __stop_tracing(self):
         if self.__trace is not None:
+            if self.__trace.figure_output == Trace.FIGURE_OUTPUT_ZIP:
+                self.__save_figure_archive()
+
             logger.info(f'Tracing stopped.')
+
+    def __save_figure_archive(self):
+        # Failing to save the figures should not prevent saving the exceptions of the
+        # pipeline steps or processing the next object
+        try:
+            filename = self.__trace.save_figure_archive(self.get_figure_archive_filename())
+            if filename is not None:
+                logger.info(f'Figures saved to `{filename}`.')
+        except Exception as ex:
+            logger.error('Failed to save the figure archive.')
+            logger.exception(ex)
 
     def __execute_steps(self, steps, context, step_instance=None):
         """Execute a list of processing steps, and optionally any substeps"""
