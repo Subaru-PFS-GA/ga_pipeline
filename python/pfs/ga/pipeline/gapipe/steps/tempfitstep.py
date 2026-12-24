@@ -309,6 +309,7 @@ class TempFitStep(PipelineStep):
                 grid = ModelGrid.from_file(fn, 
                                            preload_arrays=context.config.tempfit.model_grid_preload,
                                            mmap_arrays=context.config.tempfit.model_grid_mmap, 
+                                           keep_open=True,
                                            args=context.config.tempfit.model_grid_args,
                                            slice_from_args=False)
                 if grid.wave_edges is None:
@@ -325,6 +326,7 @@ class TempFitStep(PipelineStep):
             context.config.tempfit.synthmag_grid_path, 
             preload_arrays=context.config.tempfit.synthmag_grid_preload,
             mmap_arrays=context.config.tempfit.synthmag_grid_mmap, 
+            keep_open=True,
             args=context.config.tempfit.synthmag_grid_args,
             slice_from_args=False)
 
