@@ -21,6 +21,9 @@ from ...common import PipelineError, PipelineStep, PipelineStepResults
 from ...setup_logger import logger
 
 class TempFitStep(PipelineStep):
+
+    PCA_TRUNCATE = 8
+
     def __init__(self, name=None):
         super().__init__(name)
 
@@ -356,19 +359,22 @@ class TempFitStep(PipelineStep):
 
             # Update the kernel size based on the resolution of the model grid
             # Gauss PSF uses sigma internally, grid resolution is l / dl
-            if context.config.tempfit.model_grid_resolution is not None and \
-                arm in context.config.tempfit.model_grid_resolution and \
-                context.config.tempfit.model_grid_resolution[arm] is not None:
+            if context.config.tempfit.model_grid_resolution is not None:
+                if isinstance(context.config.tempfit.model_grid_resolution, dict) and \
+                    arm in context.config.tempfit.model_grid_resolution and \
+                    context.config.tempfit.model_grid_resolution[arm] is not None:
 
-                R = context.config.tempfit.model_grid_resolution[arm]
+                    R = context.config.tempfit.model_grid_resolution[arm]
+                else:
+                    R = context.config.tempfit.model_grid_resolution
+                
                 gauss_psf[arm].apply_template_resolution(R)
-
                 logger.info(f'Assuming a template resolution of `{R}` for arm `{arm}`.')
 
             s = gauss_psf[arm].get_optimal_size(wave)
             logger.info(f'Optimal kernel size for PSF in arm `{arm}` is {s}.')
 
-            pca_psf[arm] = PcaPsf.from_psf(gauss_psf[arm], wave, size=s, truncate=5)
+            pca_psf[arm] = PcaPsf.from_psf(gauss_psf[arm], wave, size=s, truncate=self.PCA_TRUNCATE)
 
         return gauss_psf, pca_psf
 

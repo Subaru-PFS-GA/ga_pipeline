@@ -19,6 +19,8 @@ class LocalFitWrapper(LocalFit):
     kernel convolution and resampling from the tempfit library.
     """
 
+    PCA_TRUNCATE = 8
+
     def __init__(self, tempfit, tempfit_state, chemfit_spectra, model_resolution, gauss_psf):
         super().__init__()
 
@@ -110,4 +112,4 @@ class LocalFitWrapper(LocalFit):
         s = gauss_pfs.get_optimal_size(wave)
         logger.info(f'Optimal kernel size for PSF is {s}.')
 
-        return PcaPsf.from_psf(gauss_pfs, wave, size=s, truncate=5)
+        return PcaPsf.from_psf(gauss_pfs, wave, size=s, truncate=self.PCA_TRUNCATE)
