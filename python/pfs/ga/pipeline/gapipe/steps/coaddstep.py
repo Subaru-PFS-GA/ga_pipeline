@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from pfs.ga.pfsspec.survey.pfs.datamodel import *
 from pfs.ga.pfsspec.survey.pfs.utils import merge_observations
 from pfs.ga.pfsspec.core import Physics
-from pfs.ga.pfsspec.core.obsmod.resampling import Binning
+from pfs.ga.pfsspec.core.obsmod.resampling import Binning, RESAMPLERS
 from pfs.ga.pfsspec.core.obsmod.psf import GaussPsf, PcaPsf
 from pfs.ga.pfsspec.core.obsmod.stacking import SpectrumStacker, SpectrumStackerTrace
 from pfs.ga.pfsspec.core.obsmod.stacking import SpectrumMerger, SpectrumMergerTrace
@@ -243,7 +243,13 @@ class CoaddStep(PipelineStep):
         stacker.snr_mask_flags = context.config.arms[arm]['snr']['mask_flags']
         stacker.mask_no_data_bit = no_data_bit
         stacker.mask_exclude_bits = exclude_bits
-        stacker.init_from_args(None, None, context.config.coadd.stacker_args)
+
+        # The wavelength grid and the resampling method are defined for each arm separately
+        stacker.resampler = RESAMPLERS[context.config.coadd.resampling[arm].resampler]()
+        stacker.init_from_args(None, None, {
+            **context.config.coadd.stacker_args,
+            **context.config.coadd.resampling[arm].to_dict(),
+        })
 
         return stacker
 
