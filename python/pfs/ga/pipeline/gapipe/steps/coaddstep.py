@@ -36,7 +36,7 @@ class CoaddStep(PipelineStep):
             return PipelineStepResults(success=True, skip_remaining=False, skip_substeps=True)
             
         # We can only coadd arms that have been used for RV fitting
-        context.state.coadd_arms = set(context.config.coadd.coadd_arms).intersection(context.state.tempfit_spectra.keys())
+        context.state.coadd_arms = [ arm for arm in context.config.coadd.coadd_arms if arm in context.state.tempfit_spectra ]
 
         if len(context.state.coadd_arms) < len(context.config.coadd.coadd_arms):
             logger.warning('Not all arms required for co-adding are available from tempfit.')

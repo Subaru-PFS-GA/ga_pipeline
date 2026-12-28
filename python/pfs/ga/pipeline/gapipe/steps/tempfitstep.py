@@ -46,8 +46,9 @@ class TempFitStep(PipelineStep):
                 avail_arms = avail_arms.union(context.pipeline.get_avail_arms(t))
         logger.info(f'Available arms for TempFit: {sorted(avail_arms)}')
 
-        # Verify that all arms required in the config are available
-        context.state.tempfit_arms = set()
+        # Verify that all arms required in the config are available. Keep the order of the arms
+        # as in the config because the rounding errors of the fit depend on it.
+        context.state.tempfit_arms = []
         for arm in context.config.tempfit.fit_arms:
             message = f'TempFit requires arm `{arm}` which is not observed.'
             if context.config.tempfit.require_all_arms and arm not in avail_arms:
@@ -55,8 +56,8 @@ class TempFitStep(PipelineStep):
             elif arm not in avail_arms:
                 logger.warning(message)
             else:
-                context.state.tempfit_arms.add(arm)
-        logger.info(f'Using arms for TempFit: {sorted(context.state.tempfit_arms)}')
+                context.state.tempfit_arms.append(arm)
+        logger.info(f'Using arms for TempFit: {context.state.tempfit_arms}')
         
         return PipelineStepResults(success=True, skip_remaining=False, skip_substeps=False)
     

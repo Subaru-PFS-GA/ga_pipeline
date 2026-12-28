@@ -69,8 +69,9 @@ class ChemFitStep(PipelineStep, CoaddStepMixin):
         
         logger.info(f'Available arms for ChemFit: {sorted(avail_arms)}')
 
-        # Verify that all arms required in the config are available
-        context.state.chemfit_arms = set()
+        # Verify that all arms required in the config are available. Keep the order of the arms
+        # as in the config.
+        context.state.chemfit_arms = []
         for arm in context.config.chemfit.fit_arms:
             message = f'ChemFit requires arm `{arm}` which is not observed.'
             if context.config.chemfit.require_all_arms and arm not in avail_arms:
@@ -78,12 +79,12 @@ class ChemFitStep(PipelineStep, CoaddStepMixin):
             elif arm not in avail_arms:
                 logger.warning(message)
             else:
-                context.state.chemfit_arms.add(arm)
+                context.state.chemfit_arms.append(arm)
 
         # Re-load the point spread function model, it will have to match the localgrid templates
         context.state.chemfit_psf = self.__chemfit_load_psf(context, context.state.chemfit_arms)
                 
-        logger.info(f'Using arms for ChemFit: {sorted(context.state.chemfit_arms)}')
+        logger.info(f'Using arms for ChemFit: {context.state.chemfit_arms}')
 
         return PipelineStepResults(success=True, skip_remaining=False, skip_substeps=False)
 
