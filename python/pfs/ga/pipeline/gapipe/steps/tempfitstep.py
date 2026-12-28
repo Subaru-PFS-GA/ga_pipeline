@@ -114,6 +114,11 @@ class TempFitStep(PipelineStep):
             skip_mostly_masked=False,
             mask_flags=context.config.tempfit.mask_flags_exclude)
 
+        # Mask bits to be used when calculating the relative flux scale of the exposures
+        context.state.tempfit.norm_mask_bits = context.pipeline.get_mask_bits(
+            context.state.tempfit_spectra,
+            context.config.tempfit.mask_flags_norm)
+
         # If fitting the broadband magnitudes, collect the fluxes
         if context.config.tempfit.fit_photometry:
             context.state.tempfit_fluxes = self.__tempfit_collect_fluxes(context)
@@ -209,7 +214,7 @@ class TempFitStep(PipelineStep):
                     mask = context.state.tempfit.get_full_mask(spec)
                     masked_count = (~mask).sum()
 
-                    if masked_count == 0:
+                    if masked_count == mask.size:
                         logger.warning(f'All pixels in spectrum {spec.get_name()} are masked.')
                         spec = None
                     elif skip_mostly_masked and (mask.size - masked_count < context.config.tempfit.min_unmasked_pixels):

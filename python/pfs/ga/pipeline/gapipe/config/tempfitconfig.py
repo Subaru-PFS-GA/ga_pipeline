@@ -33,6 +33,9 @@ class TempFitConfig(Config):
         Broadband filter throughput cut-off to use when calculating synthetic magnitudes.
     mask_flags_exclude: list of str
         List of flags to treat as masked pixels. Combined with logical or.
+    mask_flags_norm: list of str
+        List of flags to treat as masked pixels when calculating the relative flux scale
+        of the exposures. Combined with logical or.
     min_unmasked_pixels: int
         Minimum number of unmasked pixels required to run the fitting.
     vcorr: VCorrConfig
@@ -118,6 +121,19 @@ class TempFitConfig(Config):
             'NO_DATA',
             'REFLINE',
             'SAT',
+            'SUSPECT',
+            'UNMASKEDNAN'
+        ]
+
+        # Flags to treat as masked pixel when calculating the relative flux scale of the
+        # exposures, combined with logical or. Only used when `amplitude_per_exp` is set.
+        self.mask_flags_norm = [
+            'NO_DATA',
+            'BAD',
+            'SAT',
+            'CR',
+            'INTRP',
+            'BAD_FLAT',
             'SUSPECT',
             'UNMASKEDNAN'
         ]
