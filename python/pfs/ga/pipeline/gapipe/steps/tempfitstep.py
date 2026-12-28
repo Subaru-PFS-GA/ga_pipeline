@@ -702,14 +702,14 @@ class TempFitStep(PipelineStep):
             [ context.config.tempfit.mask_flag_tempfit_exclude ]
         )
 
-        context.state.tempfit_mask_bits_no_flux_model = context.pipeline.get_mask_bits(
+        context.state.tempfit_mask_bits_bad_flux_model = context.pipeline.get_mask_bits(
             context.state.tempfit_spectra,
-            [ context.config.tempfit.mask_flag_no_flux_model ]
+            [ context.config.tempfit.mask_flag_bad_flux_model ]
         )
 
         # Set the new mask bits of the temp-fitted spectra. The two bits are:
         # - pixels excluded from template fitting
-        # - pixels with no flux model
+        # - pixels where the flux model cannot be trusted
         for arm, ei, mi, spec in context.state.tempfit.enumerate_spectra(
             context.state.tempfit_spectra,
             per_arm=False, per_exp=False,
@@ -723,10 +723,10 @@ class TempFitStep(PipelineStep):
                 context.state.tempfit_state.pp_spec[arm][ei].mask,
                 mask_bits=context.state.tempfit_mask_bits_exclude)
 
-            # Set the mask bit based on the template as well
+            # Set the mask bit for pixels outside the range where the flux model can be trusted
             spec.append_mask(
-                context.state.tempfit_state.pp_temp[arm][ei].mask,
-                mask_bits=context.state.tempfit_mask_bits_no_flux_model)
+                context.state.tempfit.get_model_mask(context.state.tempfit_state, arm, ei),
+                mask_bits=context.state.tempfit_mask_bits_bad_flux_model)
 
         if context.trace is not None:
             context.trace.on_tempfit_finish_fit(context.state.tempfit_spectra)

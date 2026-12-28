@@ -142,9 +142,7 @@ class CoaddStep(PipelineStep):
         tempfit.init_correction_models(tempfit_state.pp_spec, force=True)
         tempfit.init_extinction_curves(tempfit_state.pp_spec, force=True)
 
-        # Append the model to the coadd spectrum. Flux corrections are not
-        # appended because they must evaluate to close to 1 since the spectra
-        # are already corrected before stacking.
+        # Append the model to the coadd spectrum.
         coadd_spectra, _ = tempfit.append_corrections_and_templates(
             tempfit_state,
             coadd_spectra, None,
@@ -168,7 +166,7 @@ class CoaddStep(PipelineStep):
 
         # Set the new mask bits of the temp-fitted spectra. The two bits are:
         # - pixels excluded from template fitting
-        # - pixels with no flux model
+        # - pixels where the flux model cannot be trusted
         for arm, ei, mi, spec in context.state.tempfit.enumerate_spectra(
             coadd_spectra,
             per_arm=False, per_exp=False,
@@ -182,10 +180,10 @@ class CoaddStep(PipelineStep):
                 tempfit_state.pp_spec[arm][ei].mask,
                 mask_bits=context.state.tempfit_mask_bits_exclude)
 
-            # Set the mask bit based on the template as well
+            # Set the mask bit for pixels outside the range where the flux model can be trusted
             spec.append_mask(
-                tempfit_state.pp_temp[arm][ei].mask,
-                mask_bits=context.state.tempfit_mask_bits_no_flux_model)
+                context.state.tempfit.get_model_mask(tempfit_state, arm, ei),
+                mask_bits=context.state.tempfit_mask_bits_bad_flux_model)
 
         context.state.coadd_tempfit_state = tempfit_state
         context.state.coadd_tempfit_results = ModelGridTempFitResults.from_state(tempfit_state)
@@ -276,12 +274,12 @@ class CoaddStep(PipelineStep):
 
         # # Figure out the mask bits
         # mask_bits_tempfit_exclude = 0
-        # mask_bits_no_flux_model = 0
+        # mask_bits_bad_flux_model = 0
         # for arm in coadd_spectra:
         #     for s in coadd_spectra[arm]:
         #         if s is not None:
         #             mask_bits_tempfit_exclude = s.get_mask_bits([ context.config.tempfit.mask_flag_tempfit_exclude])
-        #             mask_bits_no_flux_model = s.get_mask_bits([ context.config.tempfit.mask_flag_no_flux_model])
+        #             mask_bits_bad_flux_model = s.get_mask_bits([ context.config.tempfit.mask_flag_bad_flux_model])
         #             break
 
         # context.state.tempfit.append_mask(
@@ -293,7 +291,7 @@ class CoaddStep(PipelineStep):
         # context.state.tempfit.append_mask(
         #     merged_spectrum,
         #     context.state.tempfit_state.pp_temp[arm][ei].mask,
-        #     mask_bits=mask_bits_no_flux_model)
+        #     mask_bits=mask_bits_bad_flux_model)
 
         context.state.coadd_merger = merger
 

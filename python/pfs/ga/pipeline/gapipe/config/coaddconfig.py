@@ -27,7 +27,7 @@ class CoaddConfig(Config):
         # Additional flags to be defined on coadded spectrum.
         self.mask_flags_extra = {
             20: 'TEMPFIT_EXCLUDE',
-            21: 'NO_FLUXMODEL',
+            21: 'BAD_FLUXMODEL',
         }
         
         # Flags to exclude from coadding

@@ -97,12 +97,12 @@ class TempFitConfig(Config):
         # Additional flags to be defined on the spectra.
         self.mask_flags_extra = {
             20: 'TEMPFIT_EXCLUDE',
-            21: 'NO_FLUXMODEL',
+            21: 'BAD_FLUXMODEL',
         }
 
         # Flags to set on coadded spectrum
         self.mask_flag_tempfit_exclude = 'TEMPFIT_EXCLUDE'   # Exclude pixel from template fitting
-        self.mask_flag_no_flux_model = 'NO_FLUXMODEL'        # No model is available in pixel
+        self.mask_flag_bad_flux_model = 'BAD_FLUXMODEL'      # Model is not available or cannot be trusted in pixel
 
         # Flags to treat as masked pixel, combined with logical or.
         self.mask_flags_exclude = [
