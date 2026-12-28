@@ -98,8 +98,12 @@ class GAPipelineTrace(PipelineTrace, SpectrumTrace):
                 
             self.flush_figures()
             
-    def on_tempfit_finish_fit(self, spectra):
-        # Plot rv_fit and rv_guess and the likelihood function
+    def on_tempfit_finish_fit(self, spectra, mask_bits=None):
+        """
+        Fired when the template fitting is finished. The pixels flagged with `mask_bits`, i.e. those
+        excluded from the fit, are plotted in gray.
+        """
+
         if self.plot_tempfit is None and self.plot_level >= Trace.PLOT_LEVEL_DEBUG \
             or self.plot_tempfit:
 
@@ -107,7 +111,7 @@ class GAPipelineTrace(PipelineTrace, SpectrumTrace):
             for key, options in self.plot_tempfit_spec.items():
                 self._plot_spectra(key, spectra,
                                    title='Template fitted spectra - {id}',
-                                   options=SpectrumPlotOptions(**options),
+                                   options=SpectrumPlotOptions(**{ 'mask_bits': mask_bits, **options }),
                                    nrows=6, ncols=1,
                                    page_options=dict(
                                        page_size=(8.0, 11.0),

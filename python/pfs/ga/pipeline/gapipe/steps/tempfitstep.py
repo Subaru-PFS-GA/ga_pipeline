@@ -756,7 +756,9 @@ class TempFitStep(PipelineStep):
                 mask_bits=context.state.tempfit_mask_bits_bad_flux_model)
 
         if context.trace is not None:
-            context.trace.on_tempfit_finish_fit(context.state.tempfit_spectra)
+            context.trace.on_tempfit_finish_fit(
+                context.state.tempfit_spectra,
+                mask_bits=context.state.tempfit_mask_bits_exclude)
 
         return PipelineStepResults(success=True, skip_remaining=False, skip_substeps=False)
     
