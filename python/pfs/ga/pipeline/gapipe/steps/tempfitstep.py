@@ -260,7 +260,8 @@ class TempFitStep(PipelineStep):
 
     def __tempfit_collect_fluxes(self, context):
         """
-        Collect photometric fluxes from the spectra.
+        Collect photometric fluxes from the spectra. Fluxes are in nJy in the config files but
+        converted here to erg/s/cm^2/Hz to match the units of the synthetic fluxes.
         """
 
         # TODO: do we need to do some kind of mapping here between filter names?
@@ -295,8 +296,8 @@ class TempFitStep(PipelineStep):
         for filter, photometry in filters_by_priority[selected_priority].items():
             # TODO: handle the case when we only have magnitudes
             fluxes[photometry.instrument][filter] = (
-                photometry.flux,
-                photometry.flux_error)
+                1e-32 * photometry.flux,
+                1e-32 * photometry.flux_error)
 
         return fluxes
     

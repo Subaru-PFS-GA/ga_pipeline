@@ -24,7 +24,7 @@ class PhotometryConfig(Config):
         self.magnitude_error = None
         self.magnitude_zero = None
 
-        # Flux value and error
+        # Flux value and error in nJy
         self.flux = None
         self.flux_error = None
 
