@@ -77,11 +77,12 @@ class SaveStep(PipelineStep):
             shape = merged_spectrum.wave.shape
 
             wave, _ = merged_spectrum.wave_in_unit('nm')
-            flux, flux_err = merged_spectrum.flux_in_unit('nJy')
-            sky = merged_spectrum.sky_in_unit('nJy')
+            flux_unit = self.__get_flux_unit(merged_spectrum, metadata)
+            flux, flux_err = merged_spectrum.flux_in_unit(flux_unit)
+            sky = merged_spectrum.sky_in_unit(flux_unit)
             mask = merged_spectrum.mask
             if merged_spectrum.line_model is not None:
-                cont = merged_spectrum.cont_in_unit('nJy') if merged_spectrum.cont is not None else np.zeros(shape)
+                cont = merged_spectrum.cont_in_unit(flux_unit) if merged_spectrum.cont is not None else np.zeros(shape)
                 flux_model = cont * merged_spectrum.line_model
                 norm_flux = flux / cont if cont is not None else np.zeros(shape)
                 norm_err = merged_spectrum.flux_err / merged_spectrum.cont if merged_spectrum.cont is not None else np.zeros(shape)
@@ -103,11 +104,12 @@ class SaveStep(PipelineStep):
             shape = merged_spectrum.wave.shape
 
             wave, _ = merged_spectrum.wave_in_unit('nm')
-            flux, flux_err = merged_spectrum.flux_in_unit('nJy')
-            sky = merged_spectrum.sky_in_unit('nJy')
+            flux_unit = self.__get_flux_unit(merged_spectrum, metadata)
+            flux, flux_err = merged_spectrum.flux_in_unit(flux_unit)
+            sky = merged_spectrum.sky_in_unit(flux_unit)
             mask = merged_spectrum.mask
-            flux_model = merged_spectrum.model_in_unit('nJy') if merged_spectrum.flux_model is not None else np.zeros(shape)
-            cont = merged_spectrum.cont_in_unit('nJy') if merged_spectrum.cont is not None else np.zeros(shape)
+            flux_model = merged_spectrum.model_in_unit(flux_unit) if merged_spectrum.flux_model is not None else np.zeros(shape)
+            cont = merged_spectrum.cont_in_unit(flux_unit) if merged_spectrum.cont is not None else np.zeros(shape)
             norm_flux = merged_spectrum.flux / merged_spectrum.cont if merged_spectrum.cont is not None else np.zeros(shape)
             norm_err = merged_spectrum.flux_err / merged_spectrum.cont if merged_spectrum.cont is not None else np.zeros(shape)
             norm_model = merged_spectrum.flux_model / merged_spectrum.cont if (merged_spectrum.flux_model is not None and merged_spectrum.cont is not None) else np.zeros(shape)
@@ -173,6 +175,17 @@ class SaveStep(PipelineStep):
         identity, filename = context.pipeline.save_output_product(context.state.pfsStar)
 
         return PipelineStepResults(success=True, skip_remaining=False, skip_substeps=False)
+
+    def __get_flux_unit(self, spectrum, metadata):
+        """
+        Return the unit to save the flux in and record in the metadata if the flux is calibrated.
+        Uncalibrated flux is saved as is because it cannot be converted to physical units.
+        """
+
+        calibrated = spectrum.is_flux_calibrated is None or bool(spectrum.is_flux_calibrated)
+        metadata['FLUXCAL'] = calibrated        # True if the flux is in nJy
+
+        return 'nJy' if calibrated else 'ADU'
 
     def __combine_stellar_params(self, *stellar_params_list):
         method = []

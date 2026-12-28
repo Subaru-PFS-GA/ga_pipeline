@@ -136,6 +136,8 @@ class CoaddStep(PipelineStep):
         tempfit_state.rv_fit = context.state.tempfit_results.rv_fit
         tempfit_state.params_fit = context.state.tempfit_results.params_fit.copy()
         tempfit_state.a_fit = context.state.tempfit_results.a_fit
+        tempfit_state.flux_scale = context.state.tempfit_results.flux_scale
+        tempfit_state.flux_scale_err = context.state.tempfit_results.flux_scale_err
         
         # Initialize the correction models and extinction curves to match
         # the wavelength grid of the coadded spectra
