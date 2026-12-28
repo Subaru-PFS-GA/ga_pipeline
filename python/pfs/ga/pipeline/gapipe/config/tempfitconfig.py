@@ -42,6 +42,10 @@ class TempFitConfig(Config):
         Velocity correction configuration.
     correction_model: str
         Correction model to use. Either 'fluxcorr' or 'contnorm'.
+    correction_model_args: dict
+        Arguments of the correction model. For 'fluxcorr', `flux_corr_degree` is either a
+        single value used for all arms or, when `flux_corr_per_arm` is True, a dictionary
+        with a value for each arm.
     extinction_model: str
         Extinction model to use. 'ccm89', 'fm07' etc.
     """
@@ -164,7 +168,7 @@ class TempFitConfig(Config):
         # self.correction_model = 'fluxcorr'
         # self.correction_model_args = {
         #     'flux_corr': True,
-        #     'flux_corr_deg': 10,
+        #     'flux_corr_degree': 10,           # or a value for each arm: { 'b': 10, 'm': 10, 'n': 10 }
         #     'flux_corr_per_arm': True,
         #     'flux_corr_per_exp': True,
         # }
