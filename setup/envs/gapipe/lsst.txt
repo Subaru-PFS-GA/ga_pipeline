@@ -4,6 +4,7 @@ nbparameterise
 specutils
 git
 gitpython
+hdf5plugin
 commentjson
 deprecated
 numdifftools
