@@ -48,11 +48,11 @@ class ChemfitConfig(Config):
         # Additional flags to be defined on chem-fitted spectrum.
         self.mask_flags_extra = {
             22: 'CHEMFIT_EXCLUDE',
-            23: 'NO_LINEMODEL'
+            23: 'BAD_LINEMODEL'
         }
         
         self.mask_flag_chemfit_exclude = 'CHEMFIT_EXCLUDE'  # Exclude pixel from chemfit
-        self.mask_flag_no_line_model = 'NO_LINEMODEL'        # No model is available in pixel
+        self.mask_flag_bad_line_model = 'BAD_LINEMODEL'     # No model is available in pixel
 
         # Flags to treat as masked pixel, combined with logical or.
         self.mask_flags_exclude = [

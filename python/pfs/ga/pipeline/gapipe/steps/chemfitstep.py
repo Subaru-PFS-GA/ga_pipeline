@@ -356,11 +356,11 @@ class ChemFitStep(PipelineStep, CoaddStepMixin):
             [ context.config.chemfit.mask_flag_chemfit_exclude ]
         )
 
-        # Bit mask for the NO_LINEMODEL flag
+        # Bit mask for the BAD_LINEMODEL flag
         # This mask is set outside the valid region of the continuum correction
-        context.state.chemfit_mask_bits_no_line_model = context.pipeline.get_mask_bits(
+        context.state.chemfit_mask_bits_bad_line_model = context.pipeline.get_mask_bits(
             chemfit_spectra,
-            [ context.config.chemfit.mask_flag_no_line_model ]
+            [ context.config.chemfit.mask_flag_bad_line_model ]
         )
         
         # Append the best localfit model to the spectra
@@ -381,7 +381,7 @@ class ChemFitStep(PipelineStep, CoaddStepMixin):
             chemfit_mask = localfit_results['extra']['mask'][arm_mask]
             
             s.append_mask(chemfit_mask, context.state.chemfit_mask_bits_chemfit_exclude)
-            s.append_mask(~np.isnan(flux), context.state.chemfit_mask_bits_no_line_model)
+            s.append_mask(~np.isnan(flux), context.state.chemfit_mask_bits_bad_line_model)
         
             if context.config.chemfit.normalize_continuum:
                 # TODO: multiply by the continuum fitted by localfit
@@ -433,7 +433,7 @@ class ChemFitStep(PipelineStep, CoaddStepMixin):
         #     context.state.tempfit.append_mask(
         #         spec,
         #         context.state.tempfit_state.pp_temp[arm][ei].mask,
-        #         mask_bits=mask_bits_no_flux_model)
+        #         mask_bits=mask_bits_bad_flux_model)
 
         abund_free = [ p for p in localfit.settings['elements'] ]
         abund_fit = {}
@@ -629,12 +629,12 @@ class ChemFitStep(PipelineStep, CoaddStepMixin):
 
         # # Figure out the mask bits
         # mask_bits_tempfit_exclude = 0
-        # mask_bits_no_flux_model = 0
+        # mask_bits_bad_flux_model = 0
         # for arm in chemfit_spectra:
         #     for s in chemfit_spectra[arm]:
         #         if s is not None:
         #             mask_bits_tempfit_exclude = s.get_mask_bits([ context.config.tempfit.mask_flag_tempfit_exclude])
-        #             mask_bits_no_flux_model = s.get_mask_bits([ context.config.tempfit.mask_flag_no_flux_model])
+        #             mask_bits_bad_flux_model = s.get_mask_bits([ context.config.tempfit.mask_flag_bad_flux_model])
         #             break
 
         # context.state.tempfit.append_mask(
@@ -646,7 +646,7 @@ class ChemFitStep(PipelineStep, CoaddStepMixin):
         # context.state.tempfit.append_mask(
         #     merged_spectrum,
         #     context.state.tempfit_state.pp_temp[arm][ei].mask,
-        #     mask_bits=mask_bits_no_flux_model)
+        #     mask_bits=mask_bits_bad_flux_model)
 
         context.state.chemfit_merger = merger
 
@@ -686,6 +686,12 @@ class ChemFitStep(PipelineStep, CoaddStepMixin):
         tempfit_results, tempfit_state = tempfit.run_ml(
             tempfit_state,
             method='gradient')
+
+        # Some of the parameters have changed so calculate the flux scale again
+        tempfit_state.flux_scale, tempfit_state.flux_scale_err = tempfit.calculate_flux_scale(
+            context.state.tempfit_fluxes,
+            params=tempfit_results.params_fit,
+            ebv=tempfit_results.params_fit.get('ebv', None))
 
         # TODO: can we use these refined results but switch back to the tempfit
         #       mask to evaluate the flux correction and calculate the best-fit model
