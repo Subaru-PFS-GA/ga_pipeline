@@ -398,6 +398,9 @@ class ConfigureScript(PipelineScript, Progress):
         # Check if any magnitudes with filter curves are defined in the config template
         # and if so, try to match them to the filters available in pfsConfig
         if pipeline_config.photometry is not None:
+            # Filters found in pfsConfig, grouped by instrument
+            filters_found = defaultdict(list)
+
             for filter_index, filter_name in enumerate(pfs_config.filterNames[idx]):
                 if filter_name is not None and filter_name != 'none' and filter_name != 'nan':
                     # Try to match the filter name to something in the configuration
@@ -420,32 +423,50 @@ class ConfigureScript(PipelineScript, Progress):
                                 break
                         
                     if filter_found:
-                        # Set the values from pfsConfig, with a preference order
-                        # of the fluxes
-                        flux_found = False
-                        for flux, flux_error in [
-                            (pfs_config.psfFlux[idx][filter_index], pfs_config.psfFluxErr[idx][filter_index]),
-                            (pfs_config.fiberFlux[idx][filter_index], pfs_config.fiberFluxErr[idx][filter_index]),
-                            (pfs_config.totalFlux[idx][filter_index], pfs_config.totalFluxErr[idx][filter_index]),
-                        ]:
-                            
-                            if flux is not None and np.isfinite(flux):
-                                flux_found = True
-                                mag.flux = flux
+                        filters_found[mag.instrument].append((filter_index, filter_name, mag))
 
-                                if flux_error is not None and np.isfinite(flux_error):
-                                    mag.flux_error = flux_error
-                                else:
-                                    logger.warning(f'Flux error for filter {filter_name} is missing or NaN, setting it to sqrt(flux).')
-                                    mag.flux_error = np.sqrt(flux)
-
-                                # TODO: calculate magnitudes?
-                                break
-
-                        if not flux_found:
-                            logger.warning(f'No fluxes found in pfsConfig for object 0x{objid:x}, filter {filter_name}, skipping setting magnitude.')
+            for instrument in filters_found:
+                self.__update_magnitudes_from_pfs_config(objid, pfs_config, idx, filters_found[instrument])
 
         # TODO: verify if magnitudes are consistent because some fluxes in PfsConfig are wrong
+
+    def __update_magnitudes_from_pfs_config(self, objid, pfs_config, idx, filters):
+        # Set the values from pfsConfig for the filters of a single instrument, with a preference
+        # order of the fluxes. Never mix different kinds of fluxes because that would bias the colors.
+
+        flux_kinds = [
+            (pfs_config.psfFlux[idx], pfs_config.psfFluxErr[idx]),
+            (pfs_config.fiberFlux[idx], pfs_config.fiberFluxErr[idx]),
+            (pfs_config.totalFlux[idx], pfs_config.totalFluxErr[idx]),
+        ]
+
+        # Pick the first kind that is available in at least two bands, or, if there is
+        # no such kind, the first one that is available in any of the bands
+        selected = None
+        for min_count in [2, 1]:
+            for flux, flux_error in flux_kinds:
+                if np.sum([ np.isfinite(flux[i]) for i, _, _ in filters ]) >= min_count:
+                    selected = (flux, flux_error)
+                    break
+
+            if selected is not None:
+                break
+
+        for filter_index, filter_name, mag in filters:
+            if selected is None or not np.isfinite(selected[0][filter_index]):
+                logger.warning(f'No fluxes found in pfsConfig for object 0x{objid:x}, filter {filter_name}, skipping setting magnitude.')
+                continue
+
+            flux, flux_error = selected[0][filter_index], selected[1][filter_index]
+            mag.flux = flux
+
+            if np.isfinite(flux_error):
+                mag.flux_error = flux_error
+            else:
+                logger.warning(f'Flux error for filter {filter_name} is missing or NaN, setting it to 2 * sqrt(flux).')
+                mag.flux_error = self._estimate_flux_error(flux)
+
+            # TODO: calculate magnitudes?
 
     def __configure_photometry_target_list(self, objid, pipeline_config, pfs_configs, target_list):
         # Look up fluxes in the target list files and set the photometric fluxes to constrain template fitting
@@ -510,13 +531,6 @@ class ConfigureScript(PipelineScript, Progress):
             logger.warning(f'Stellar parameters for object 0x{objid:x} not found, skipping configuring priors.')
         else:
             self.__configure_tempfit_stellar_param_priors(objid, pipeline_config, pfs_configs, stellar_params)
-
-        # If only a single flux is available, disable fitting it
-        # this will also force skipping the T_eff guess step as well
-        if len(pipeline_config.photometry) < 2:
-            if pipeline_config.tempfit.fit_photometry:
-                logger.warning(f'Only {len(pipeline_config.photometry)} photometric fluxes available for object 0x{objid:x}, disabling fitting photometry.')
-            pipeline_config.tempfit.fit_photometry = False
             
     def __configure_tempfit_obs_params(self, objid, pipeline_config, pfs_configs, obs_params):
         pass

@@ -99,6 +99,7 @@ class GAPipeline(Pipeline):
         self.tempfit_spectra = None           # Spectra used for RV fitting
         self.tempfit_grids = None             # Template grids for RV fitting
         self.tempfit_psfs = None              # PSFs for RV fitting
+        self.tempfit_photometry_flags = None  # Flags indicating missing photometry
         self.tempfit_results = None           # Results from TempFit
 
     def update(self, script=None, config=None, repo=None, trace=None, id=None):

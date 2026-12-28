@@ -12,7 +12,7 @@ from pfs.ga.pfsspec.core.obsmod.psf import GaussPsf, PcaPsf
 from pfs.ga.pfsspec.core.obsmod.stacking import SpectrumStacker, SpectrumStackerTrace
 from pfs.ga.pfsspec.core import Filter
 from pfs.ga.pfsspec.stellar.grid import ModelGrid
-from pfs.ga.pfsspec.stellar.tempfit import TempFit, ModelGridTempFit, ModelGridTempFitTrace, CORRECTION_MODELS, EXTINCTION_MODELS
+from pfs.ga.pfsspec.stellar.tempfit import TempFit, ModelGridTempFit, ModelGridTempFitTrace, TempFitFlag, CORRECTION_MODELS, EXTINCTION_MODELS
 from pfs.ga.pfsspec.survey.pfs import PfsStellarSpectrum
 from pfs.ga.pfsspec.survey.pfs.utils import *
 
@@ -124,6 +124,8 @@ class TempFitStep(PipelineStep):
             context.state.tempfit_fluxes = self.__tempfit_collect_fluxes(context)
         else:
             context.state.tempfit_fluxes = None
+
+        context.state.tempfit_photometry_flags = self.__tempfit_get_photometry_flags(context)
         
         if context.trace is not None:
             context.trace.on_load(context.state.tempfit_spectra)
@@ -270,22 +272,25 @@ class TempFitStep(PipelineStep):
             return fluxes
 
         # Group the filters by priority and find the smallest priority value where at
-        # least two fluxes are available.
+        # least two fluxes are available. Synthetic fluxes can only be calculated for
+        # filters that are covered by a model grid.
         filters_by_priority = defaultdict(dict)
         for filter, photometry in context.config.photometry.items():
-            if photometry.flux is not None and photometry.flux_error is not None:
+            if photometry.flux is not None and photometry.flux_error is not None and \
+               context.state.tempfit_synthmag_grids[photometry.instrument][filter] is not None:
+                
                 filters_by_priority[photometry.priority][filter] = photometry
 
-        # Find the highest priority with at least 2 fluxes available
-        selected_priority = None
+        if len(filters_by_priority) == 0:
+            return fluxes
+
+        # Find the highest priority with at least 2 fluxes available. If there is none, fall
+        # back to a single flux, which is still good for the absolute flux calibration.
+        selected_priority = min(filters_by_priority.keys())
         for priority in sorted(filters_by_priority.keys()):
             if len(filters_by_priority[priority]) >= 2:
                 selected_priority = priority
                 break
-
-        if selected_priority is None:
-            logger.warning('Not enough photometric fluxes available to fit extinction, skipping photometry.')
-            return fluxes
 
         for filter, photometry in filters_by_priority[selected_priority].items():
             # TODO: handle the case when we only have magnitudes
@@ -295,6 +300,25 @@ class TempFitStep(PipelineStep):
 
         return fluxes
     
+    def __tempfit_get_photometry_flags(self, context):
+        """
+        Determine if the photometric fluxes are sufficient to constrain the fit.
+        """
+
+        fluxes = context.state.tempfit_fluxes
+        counts = [ len(fluxes[instrument]) for instrument in fluxes ] if fluxes is not None else []
+
+        flags = TempFitFlag.OK
+        if sum(counts) == 0:
+            flags |= TempFitFlag.NOCOLOR | TempFitFlag.NOPHOTOMETRY
+            logger.warning('No photometric fluxes are used, T_eff is not constrained by photometry.')
+        elif max(counts) < 2:
+            # Colors are only calculated from the bands of the same instrument
+            flags |= TempFitFlag.NOCOLOR
+            logger.warning('Only a single photometric flux is available, T_eff is not constrained by photometry.')
+
+        return flags
+
     def __tempfit_load_model_grids(self, context, arms):
         # Load template grids. Make sure each grid is only loaded once, if grid is
         # independent of arm.
@@ -546,8 +570,11 @@ class TempFitStep(PipelineStep):
             context.state.tempfit_spectra,
             fluxes=context.state.tempfit_fluxes)
 
-        # Guess T_eff is broadband photometry is available
-        if context.config.tempfit.fit_photometry and context.state.tempfit_fluxes is not None:
+        # The flags of the state are carried over to the results
+        context.state.tempfit_state.flags |= context.state.tempfit_photometry_flags
+
+        # Guess T_eff if a broadband color is available
+        if not context.state.tempfit_photometry_flags & TempFitFlag.NOCOLOR:
             self.__guess_T_eff(context)
 
         # Guess RV

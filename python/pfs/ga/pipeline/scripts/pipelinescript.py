@@ -537,6 +537,16 @@ class PipelineScript(Script):
 
         return primary_target, secondary_targets
 
+    def _estimate_flux_error(self, flux):
+        """
+        Fill-in value for missing photometric errors, flux is in nJy. It follows the shot noise
+        and the factor of 2 is to roughly match the actual errors of PS1.
+        """
+
+        # TODO: use the real photometric errors once they are available
+
+        return 2.0 * np.sqrt(flux)
+
     def _enumerate_target_list_fluxes(self, photometry, target_list, idx):
         for filter, config in photometry.items():
             if config.filter_name is None:
@@ -568,8 +578,8 @@ class PipelineScript(Script):
             if flux_found and flux is not None and np.isfinite(flux):
 
                 if flux_err is None or np.isnan(flux_err):
-                    logger.warning(f'Flux error for filter {filter} is missing or NaN, setting it to sqrt(flux).')
-                    flux_err = np.sqrt(flux)
+                    logger.warning(f'Flux error for filter {filter} is missing or NaN, setting it to 2 * sqrt(flux).')
+                    flux_err = self._estimate_flux_error(flux)
                 
                 yield filter, config, flux, flux_err
 
