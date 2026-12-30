@@ -616,7 +616,6 @@ class ChemFitStep(PipelineStep, CoaddStepMixin):
 
         # TODO: sky? covar? covar2? - these are required for a valid PfsFiberArray
         # TODO: these should go into the stacker class
-        merged_spectrum.sky = np.zeros(merged_spectrum.wave.shape)
         merged_spectrum.covar = np.zeros((3,) + merged_spectrum.wave.shape)
         merged_spectrum.covar[1, :] = merged_spectrum.flux_err**2
         merged_spectrum.covar2 = np.zeros((1, 1), dtype=np.float32)
