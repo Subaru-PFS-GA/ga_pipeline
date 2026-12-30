@@ -31,18 +31,11 @@ class SaveStep(PipelineStep):
         if not context.config.run_tempfit:
             raise NotImplementedError("Tempfit step must be run before SaveStep.")
 
-        # Collect all observations used for fitting
-        target = None
-        observations = []
-
-        for arm in context.state.tempfit_spectra:
-            for s in context.state.tempfit_spectra[arm]:
-                if s is not None:
-                    observations.append(s.observations)
-                    if target is None:
-                        target = s.target
-
-        observations = merge_observations(observations)
+        # Use all observations, including the exposures that were left out from fitting, because
+        # the identity of the output file, i.e. the number and hash of the visits, depends on them
+        observations = context.state.tempfit_observations
+        target = next(s.target for arm in context.state.tempfit_spectra
+                      for s in context.state.tempfit_spectra[arm] if s is not None)
         velocity_corrections = self.__get_velocity_corrections(observations)
         measurement_flags = self.__get_measurement_flags(context)
          

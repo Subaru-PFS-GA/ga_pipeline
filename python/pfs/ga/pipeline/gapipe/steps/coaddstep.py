@@ -35,8 +35,11 @@ class CoaddStep(PipelineStep):
             logger.info('Spectrum stacking is disabled, skipping step.')
             return PipelineStepResults(success=True, skip_remaining=False, skip_substeps=True)
             
-        # We can only coadd arms that have been used for RV fitting
-        context.state.coadd_arms = [ arm for arm in context.config.coadd.coadd_arms if arm in context.state.tempfit_spectra ]
+        # We can only coadd arms that have been used for RV fitting. An arm can be left out of the
+        # fit entirely if there is no signal in any of the exposures.
+        pp_spec = context.state.tempfit_state.pp_spec
+        context.state.coadd_arms = [ arm for arm in context.config.coadd.coadd_arms
+                                     if arm in pp_spec and any(s is not None for s in pp_spec[arm]) ]
 
         if len(context.state.coadd_arms) < len(context.config.coadd.coadd_arms):
             logger.warning('Not all arms required for co-adding are available from tempfit.')
@@ -129,6 +132,9 @@ class CoaddStep(PipelineStep):
         # Evaluate the best fit model, continuum, etc that might be interesting
         tempfit = context.state.tempfit
         tempfit.reset()
+
+        # There is only a single spectrum in each arm, so there are no relative flux scales
+        tempfit.amplitude_per_exp = False
 
         tempfit_state = tempfit.init_state(
             coadd_spectra,

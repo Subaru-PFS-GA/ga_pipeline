@@ -106,6 +106,11 @@ class TempFitStep(PipelineStep):
             context.config.arms,
             context.state.snr)
                 
+        # Keep the observations of all exposures, including those that will be left out, because
+        # the identity of the output file depends on them
+        context.state.tempfit_observations = merge_observations(
+            [ s.observations for arm in spectra for s in spectra[arm].values() if s is not None ])
+
         # Collect spectra in a format that can be passed to TempFit, i.e
         # handle missing spectra, fully masked spectra, etc.
         context.state.tempfit_spectra = self.__tempfit_collect_spectra(
@@ -113,7 +118,11 @@ class TempFitStep(PipelineStep):
             spectra,
             context.state.tempfit_arms,
             skip_mostly_masked=False,
+            fiber_status=context.config.tempfit.fiber_status_include,
             mask_flags=context.config.tempfit.mask_flags_exclude)
+
+        if len(context.state.tempfit_spectra) == 0:
+            raise PipelineError('There are no good exposures to fit, all of them are missing, masked or left out.')
 
         # Mask bits to be used when calculating the relative flux scale of the exposures
         context.state.tempfit.norm_mask_bits = context.pipeline.get_mask_bits(
@@ -192,9 +201,13 @@ class TempFitStep(PipelineStep):
                                 input_spectra,
                                 use_arms, 
                                 skip_mostly_masked=False,
+                                fiber_status=None,
                                 mask_flags=None):
         """
         Collect spectra that will be used to fit the RV and stacking.
+
+        Exposures with a fiber status that is not in the list of `fiber_status` are left out.
+        These are mostly fibers that did not converge to the target, hence only see the sky.
 
         If all spectra are missing or fully masked in a visit, the visit will be skipped.
         If all spectra are missing or fully masked in an arm, the arm will be skipped.
@@ -204,6 +217,13 @@ class TempFitStep(PipelineStep):
         for arm in use_arms:
             for i, visit, identity, observation in context.config.enumerate_visits():
                 spec = input_spectra[arm][visit]
+
+                if spec is not None and fiber_status is not None and \
+                    spec.fiber_status is not None and spec.fiber_status.name not in fiber_status:
+
+                    logger.warning(f'Spectrum {spec.get_name()} is left out because the fiber status is {spec.fiber_status.name}.')
+                    spec = None
+
                 if spec is not None:
 
                     # Calculate mask bits to be used for template fitting

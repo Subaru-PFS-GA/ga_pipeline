@@ -36,6 +36,9 @@ class TempFitConfig(Config):
     mask_flags_norm: list of str
         List of flags to treat as masked pixels when calculating the relative flux scale
         of the exposures. Combined with logical or.
+    fiber_status_include: list of str
+        Only use the exposures with these fiber statuses, the rest is left out from template
+        fitting and coadding. Exposures with unknown fiber status are used.
     min_unmasked_pixels: int
         Minimum number of unmasked pixels required to run the fitting.
     vcorr: VCorrConfig
@@ -141,6 +144,9 @@ class TempFitConfig(Config):
             'SUSPECT',
             'UNMASKEDNAN'
         ]
+
+        # Fiber statuses to accept, exposures with any other fiber status are left out
+        self.fiber_status_include = [ 'GOOD' ]
 
         # Only fit if there's enough non-masked pixels, otherwise skip
         self.min_unmasked_pixels = 3000

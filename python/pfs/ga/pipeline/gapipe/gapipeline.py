@@ -97,6 +97,7 @@ class GAPipeline(Pipeline):
         self.tempfit = None                   # TempFit object
         self.tempfit_arms = None              # Arms used for RV fitting
         self.tempfit_spectra = None           # Spectra used for RV fitting
+        self.tempfit_observations = None      # Observations of all spectra loaded for RV fitting, including those left out
         self.tempfit_grids = None             # Template grids for RV fitting
         self.tempfit_psfs = None              # PSFs for RV fitting
         self.tempfit_photometry_flags = None  # Flags indicating missing photometry
@@ -1009,7 +1010,7 @@ class GAPipeline(Pipeline):
         count = 0
         for i, visit in enumerate(observations.visit):
             for arm in spectra:
-                if visit in spectra[arm]:
+                if visit in spectra[arm] and spectra[arm][visit] is not None:
                     # Assume spectrum is a single exposure
                     spec = spectra[arm][visit]
 
@@ -1021,6 +1022,11 @@ class GAPipeline(Pipeline):
                             spec.exp_time = observations.expTime[i]
                         if observations.seeing is not None:
                             spec.seeing = observations.seeing[i]
+
+                        # Only available from PfsConfig, use the value from the config file for
+                        # products that are read without it
+                        if spec.fiber_status is None and observations.fiberStatus is not None:
+                            spec.fiber_status = FiberStatus(observations.fiberStatus[i])
 
                         # datamodel attributes
                         if observations.obsTime is not None:
