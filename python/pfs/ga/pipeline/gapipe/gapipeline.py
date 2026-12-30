@@ -224,11 +224,6 @@ class GAPipeline(Pipeline):
                         'critical': True,
                     },
                     {
-                        'name': 'tempfit_covariance',
-                        'func': TempFitStep.calculate_covariance,
-                        'critical': True,
-                    },
-                    {
                         'name': 'tempfit_finish',
                         'func': TempFitStep.finish,
                         'critical': True,

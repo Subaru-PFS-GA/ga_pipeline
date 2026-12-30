@@ -684,18 +684,17 @@ class TempFitStep(PipelineStep):
 
     def calculate_error(self, context):
 
-        # Calculate the asymptotic error of the individual parameters
-        context.state.tempfit_results, context.state.tempfit_state = \
-            context.state.tempfit.calculate_error_ml(context.state.tempfit_state
-        )
-
-        return PipelineStepResults(success=True, skip_remaining=False, skip_substeps=False)
-
-    def calculate_covariance(self, context):
-
-        # Calculate the covariance matrix of rv and the template parameters
+        # Calculate the covariance matrix of rv and the template parameters. The errors of the
+        # parameters are updated from the diagonal.
         context.state.tempfit_results, context.state.tempfit_state = \
             context.state.tempfit.calculate_cov_ml(context.state.tempfit_state)
+
+        # If there is no covariance matrix, fall back to the errors of the individual parameters
+        if (context.state.tempfit_state.flags & TempFitFlag.BADCOV) != 0:
+            logger.warning('The covariance matrix is not available, calculating the uncorrelated errors of the parameters instead.')
+
+            context.state.tempfit_results, context.state.tempfit_state = \
+                context.state.tempfit.calculate_error_ml(context.state.tempfit_state)
 
         return PipelineStepResults(success=True, skip_remaining=False, skip_substeps=False)
 
