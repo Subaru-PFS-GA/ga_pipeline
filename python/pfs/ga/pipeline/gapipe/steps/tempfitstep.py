@@ -750,6 +750,13 @@ class TempFitStep(PipelineStep):
             mask_bits=context.state.tempfit.mask_bits
         ):
 
+            if context.state.tempfit_state.pp_spec[arm][ei] is None:
+                # The entire exposure was left out of the fit, there is no flux model
+                spec.append_mask(
+                    np.full(spec.wave.shape, False),
+                    mask_bits=context.state.tempfit_mask_bits_exclude | context.state.tempfit_mask_bits_bad_flux_model)
+                continue
+
             # Set the mask bit for pixels excluded from template fitting
             spec.append_mask(
                 context.state.tempfit_state.pp_spec[arm][ei].mask,

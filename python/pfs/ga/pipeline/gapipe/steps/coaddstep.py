@@ -107,10 +107,14 @@ class CoaddStep(PipelineStep):
         # TODO: when working with pfsMerged files, verify that errors are properly taken into account
         #       and correct weighting with the errors is done by the stacker
 
-        # Generate the stacked spectra
+        # Generate the stacked spectra. Exposures that were left out of the template fit have no flux
+        # correction, so they cannot be stacked. They are kept in the list of observations.
+        pp_spec = context.state.tempfit_state.pp_spec
         coadd_spectra = {}
         for arm, stacker in stackers.items():
-            spec = stacker.stack([s for s in input_spectra[arm] if s is not None])
+            fitted_spectra = [ s for ei, s in enumerate(input_spectra[arm]) if pp_spec[arm][ei] is not None ]
+            logger.info(f'Stacking {len(fitted_spectra)} exposures out of {len(input_spectra[arm])} in arm {arm}.')
+            spec = stacker.stack(fitted_spectra)
             coadd_spectra[arm] = [spec]
 
         context.state.coadd_stackers = stackers
