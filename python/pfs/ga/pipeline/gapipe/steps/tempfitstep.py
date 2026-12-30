@@ -628,10 +628,10 @@ class TempFitStep(PipelineStep):
 
             context.state.tempfit_state.params_0['T_eff'] = T_eff_guess
 
-            # Set some reasonable bounds if the guessed value is good
-            # TODO: bring out slack values as parameter
-            if good:
-                context.state.tempfit_state.params_bounds['T_eff'] = (T_eff_guess - 250, T_eff_guess + 250)
+            # # Set some reasonable bounds if the guessed value is good
+            # # TODO: bring out slack values as parameter
+            # if good:
+            #     context.state.tempfit_state.params_bounds['T_eff'] = (T_eff_guess - 250, T_eff_guess + 250)
 
             # # Do not go too low in temperature
             # # TODO: check if this works well for M dwarfs
@@ -654,7 +654,9 @@ class TempFitStep(PipelineStep):
         # TODO: add parameters to config to control the fitting procedure
         # TODO: add MCMC
 
-        # Run the maximum likelihood fitting with the Nelder-Mead method first
+        # Run the maximum likelihood fitting with the Nelder-Mead method first. Keep the result even
+        # if the optimizer fails because we need at least something to start from. In this case, the
+        # flag BADCONVERGE is set unless the next step succeeds.
         context.state.tempfit_results, context.state.tempfit_state = context.state.tempfit.run_ml(
             context.state.tempfit_state,
             method='Nelder-Mead')
@@ -663,10 +665,12 @@ class TempFitStep(PipelineStep):
         context.state.tempfit_state.params_0 = context.state.tempfit_results.params_fit
         self.__update_wave_mask(context, context.state.tempfit_results.rv_fit)
 
-        # Refine the maximum likelihood fitting with the gradient method
+        # Refine the maximum likelihood fitting with the gradient method, but keep the previous
+        # result if it fails, unless log L is better
         context.state.tempfit_results, context.state.tempfit_state = context.state.tempfit.run_ml(
             context.state.tempfit_state,
-            method='gradient')
+            method='gradient',
+            keep_failed=False)
 
         context.state.tempfit_state.rv_0 = context.state.tempfit_results.rv_fit
         context.state.tempfit_state.params_0 = context.state.tempfit_results.params_fit
