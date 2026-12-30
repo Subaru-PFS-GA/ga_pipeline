@@ -189,6 +189,7 @@ class TempFitConfig(Config):
 
         self.extinction_model = 'default'
         self.extinction_model_args = {
+            'ext_type': 'ccm89',
             'R_V': 3.1,
         }
 
@@ -198,21 +199,39 @@ class TempFitConfig(Config):
             'amplitude_per_arm': True,
             'amplitude_per_exp': True,
 
-            "M_H": [ -2.5, 0.0 ],
-            # "M_H_dist": [ "normal", -1.5, 0.5 ],
-            "T_eff": [ 4000, 6000 ],
-            # "T_eff_dist": [ "normal", 5500, 50 ],
-            "log_g": [ 1.5, 5.5 ],
-            # "log_g_dist": [ "normal", 3.5, 1.0 ],
-            "a_M": 0.0,
+            # The scale of each parameter is its expected error. It is used by the optimizers, as
+            # the unit of the derivative steps and to determine if a parameter is at the edge.
+            # These values are tuned to S/N ~ 70.
 
-            "ebv": [0.03, 0.06],
-            "ebv_step": 0.01,
-            
-            "rv": [-400, 400],
-            "rv_step": 20,
+            'M_H': [ -5.0, 0.5 ],
+            'M_H_dist': [ 'normal', -1.5, 1.0 ],
+            'M_H_scale': 0.05,
 
-            "resampler": "interp",              # Resampler to use for resampling model grid
+            'T_eff': [ 3500, 8000 ],
+            'T_eff_dist': [ 'normal', 5500, 1000 ],
+            'T_eff_scale': 35,
+
+            'log_g': [ 0.0, 5.0 ],
+            'log_g_dist': [ 'normal', 1.5, 2.5 ],
+            'log_g_scale': 0.1,
+
+            'a_M': [ -0.8, 1.2 ],
+            'a_M_dist': [ 'normal', 0.0, 0.5 ],
+            'a_M_scale': 0.05,
+
+            'C': [ -0.4, 0.2 ],
+            'C_scale': 0.1,
+
+            'ebv': [ 0.0, 0.025 ],
+            'ebv_dist': [ 'normal', 0.01, 0.01 ],
+            'ebv_scale': 0.005,
+            'ebv_step': 0.01,
+
+            'rv': [ -750, 750 ],
+            'rv_scale': 1.0,
+            'rv_step': 20,
+
+            'resampler': 'interp',              # Resampler to use for resampling model grid
         }
 
         # TempFit trace args - these control plotting, etc.
