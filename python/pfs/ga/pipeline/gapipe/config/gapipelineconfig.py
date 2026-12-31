@@ -205,7 +205,7 @@ class GAPipelineConfig(RepoConfig):
                     plot_mask=True,
                     plot_flux_residual=True,
                     apply_flux_corr=True,
-                    match_flux='spectrum',
+                    match_flux='template',              # Residuals in physical units
                     normalize_cont=False,
                     auto_limits=True
                 ),
