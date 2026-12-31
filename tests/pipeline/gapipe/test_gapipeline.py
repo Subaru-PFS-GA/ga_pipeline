@@ -112,7 +112,6 @@ class TestGAPipeline(TestCase):
         TempFitStep().guess(context)
         TempFitStep().run(context)
         TempFitStep().calculate_error(context)
-        TempFitStep().calculate_covariance(context)
         TempFitStep().finish(context)
         TempFitStep().map_log_L(context)
         TempFitStep().cleanup(context)

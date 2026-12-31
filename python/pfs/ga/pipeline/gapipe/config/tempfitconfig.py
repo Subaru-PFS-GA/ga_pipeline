@@ -25,6 +25,12 @@ class TempFitConfig(Config):
         Memory map the model grid files. Only works on supported file systems.
     model_grid_preload: bool
         Preload the model grid into memory. Requires large memory.
+    template_interpolation: str
+        Interpolation method of the templates, 'linear' or 'cubic', used after the Nelder-Mead
+        optimization. The initial guesses and Nelder-Mead always use linear interpolation.
+    template_cubic_params: list of str
+        Template parameters to use cubic interpolation along, linear along the rest. None means all
+        parameters. Only used when `template_interpolation` is 'cubic'.
     psf_path: str
         Path to the line spread function files. Use {arm} for wildcard.
     fit_photometry: bool
@@ -91,6 +97,13 @@ class TempFitConfig(Config):
         self.synthmag_grid_args = None
         self.synthmag_grid_mmap = True
         self.synthmag_grid_preload = False
+
+        # Template interpolation after the Nelder-Mead optimization, 'linear' or 'cubic'. Linear interpolation
+        # has kinks at the grid points which make the gradient method fail and the parameters stick to the grid.
+        self.template_interpolation = 'cubic'
+
+        # Template parameters to use cubic interpolation along
+        self.template_cubic_params = [ 'T_eff', 'log_g' ]
 
         # Line spread function path, use {arm} for wildcard
         self.psf_path = None

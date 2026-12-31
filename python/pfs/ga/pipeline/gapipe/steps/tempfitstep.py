@@ -190,6 +190,11 @@ class TempFitStep(PipelineStep):
 
         # Initialize the components from the configuration
         tempfit.init_from_args(None, None, context.config.tempfit.tempfit_args)
+
+        # Start with linear interpolation, see `run` for when it is changed
+        tempfit.template_interpolation = 'linear'
+        tempfit.template_cubic_params = None
+
         tempfit.correction_model.init_from_args(None, None, context.config.tempfit.correction_model_args)
         if tempfit.extinction_model is not None:
             tempfit.extinction_model.init_from_args(None, None, context.config.tempfit.extinction_model_args)
@@ -684,6 +689,11 @@ class TempFitStep(PipelineStep):
         context.state.tempfit_state.rv_0 = context.state.tempfit_results.rv_fit
         context.state.tempfit_state.params_0 = context.state.tempfit_results.params_fit
         self.__update_wave_mask(context, context.state.tempfit_results.rv_fit)
+
+        # Nelder-Mead only has to get close to the best fit, for which linear interpolation is good enough
+        # and faster. From here on, including coadding and chemfit, use the method set in the config.
+        context.state.tempfit.template_interpolation = context.config.tempfit.template_interpolation
+        context.state.tempfit.template_cubic_params = context.config.tempfit.template_cubic_params
 
         # Refine the maximum likelihood fitting with the gradient method, but keep the previous
         # result if it fails, unless log L is better
