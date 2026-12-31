@@ -103,7 +103,7 @@ class TempFitConfig(Config):
         self.template_interpolation = 'cubic'
 
         # Template parameters to use cubic interpolation along
-        self.template_cubic_params = [ 'T_eff', 'log_g' ]
+        self.template_cubic_params = [ 'M_H', 'T_eff', 'log_g' ]
 
         # Line spread function path, use {arm} for wildcard
         self.psf_path = None

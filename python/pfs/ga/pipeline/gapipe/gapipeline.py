@@ -389,7 +389,7 @@ class GAPipeline(Pipeline):
                         f.write('\n')
 
     def __get_product_cache_keys(self, product_type, identity):
-        if product_type is tuple and issubclass(product_type[-1], PfsFiberArray):
+        if isinstance(product_type, tuple) and issubclass(product_type[-1], PfsFiberArray):
             # e.g. PfsSingle within PfsCalibrated
             return product_type[-1], identity.visit, identity.objId
         elif issubclass(product_type, PfsFiberArray):
@@ -416,9 +416,11 @@ class GAPipeline(Pipeline):
 
         product_type, visit, key = self.__get_product_cache_keys(product_type, identity)
 
-        return self.product_cache is not None and product_type in self.product_cache and \
-            visit in self.product_cache[product_type] and \
-            key in self.product_cache[product_type][visit]
+        if self.product_cache is None or visit not in self.product_cache.get(product_type, {}):
+            return False
+
+        # Products with multiple objects are stored directly under the visit, without a key
+        return key is None or key in self.product_cache[product_type][visit]
 
     def add_product_to_cache(self, product, identity, data):
         pr, v, k = self.__get_product_cache_keys(product, identity)
@@ -603,6 +605,7 @@ class GAPipeline(Pipeline):
                             self.add_product_to_cache(product, identity, data)
                             found = True
                             q += 1
+                            break
                         except FileNotFoundError:
                             # The product file is not available in the repository, skip
                             continue
@@ -615,7 +618,7 @@ class GAPipeline(Pipeline):
                         raise FileNotFoundError(msg)
             elif issubclass(product, (PfsFiberArraySet, PfsTargetSpectra, PfsConfig)):
                 # Data product containing multiple objects
-                if visit not in self.product_cache[product]:
+                if not all(self.__is_in_product_cache(product, id) for id in ids):
                     found = False
                     for repo in [self.__config_repo, self.__input_repo, self.__work_repo]:
                         if not repo.has_product(product):
@@ -623,8 +626,12 @@ class GAPipeline(Pipeline):
 
                         all_found = True
                         for id in ids:
+                            # The same file can contain all arms, only load it once
+                            if self.__is_in_product_cache(product, id):
+                                continue
+
                             try:
-                                data, id, filename = repo.load_product(product, identity=id)
+                                data, _, filename = repo.load_product(product, identity=id)
                                 self.add_product_to_cache(product, id, data)
                                 q += 1
                             except FileNotFoundError:
