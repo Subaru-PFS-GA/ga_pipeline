@@ -49,6 +49,21 @@ class TestGAPipelineConfig(TestCase):
         self.assertEqual(dict(b=10, m=12), load(dict(b=10, m=15), dict(m=12)))
         self.assertEqual(10, load(dict(b=10, m=15), 10))
 
+    def test_guess_bounds(self):
+        config = GAPipelineConfig()
+        self.assertIsNone(config.tempfit.T_eff_guess_bounds)
+        self.assertEqual([ -100, 100 ], config.tempfit.RV_guess_bounds)
+
+        # Write to a file and read it back, None must be kept
+        config.load(dict(tempfit=dict(T_eff_guess_bounds=[ -250, 500 ], RV_guess_bounds=None)), ignore_collisions=True)
+        with TemporaryDirectory() as dir:
+            filename = os.path.join(dir, 'pfsStar.yaml')
+            config.save(filename)
+            config = GAPipelineConfig()
+            config.load(filename, ignore_collisions=True)
+        self.assertEqual([ -250, 500 ], config.tempfit.T_eff_guess_bounds)
+        self.assertIsNone(config.tempfit.RV_guess_bounds)
+
     def test_tempfit_args(self):
         # The arguments are copied one by one to the variables of the template fit, make sure that
         # the parameter settings are all there, both the default and the overridden ones

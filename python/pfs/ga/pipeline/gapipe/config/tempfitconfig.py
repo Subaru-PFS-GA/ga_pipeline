@@ -31,6 +31,13 @@ class TempFitConfig(Config):
     template_cubic_params: list of str
         Template parameters to use cubic interpolation along, linear along the rest. None means all
         parameters. Only used when `template_interpolation` is 'cubic'.
+    T_eff_guess_bounds: list of float
+        Limits of T_eff during the fit relative to the initial guess, in K, such as [-250, 250].
+        These are in addition to the limits of the parameter in `tempfit_args`. None means no
+        additional limits. Ignored when T_eff cannot be guessed and the fit starts from the mean T_eff.
+    RV_guess_bounds: list of float
+        Limits of RV during the fit relative to the initial guess, in km/s, such as [-100, 100].
+        These are in addition to the limits of `rv` in `tempfit_args`. None means no additional limits.
     psf_path: str
         Path to the line spread function files. Use {arm} for wildcard.
     fit_photometry: bool
@@ -104,6 +111,12 @@ class TempFitConfig(Config):
 
         # Template parameters to use cubic interpolation along
         self.template_cubic_params = [ 'M_H', 'T_eff', 'log_g' ]
+
+        # Limits of T_eff [K] and RV [km/s] during the fit relative to the initial guess, None means only the
+        # limits set in `tempfit_args` are used. Most stars are fitted within a few 100 K from the guess but
+        # many are not, so T_eff is not limited. Limiting RV prevents noisy spectra from jumping to another peak.
+        self.T_eff_guess_bounds = None
+        self.RV_guess_bounds = [ -100, 100 ]
 
         # Line spread function path, use {arm} for wildcard
         self.psf_path = None
@@ -224,6 +237,11 @@ class TempFitConfig(Config):
             'T_eff_dist': [ 'normal', 5500, 1000 ],
             'T_eff_scale': 35,
 
+            # Minimum gap between peak and second peak of log L when guessing T_eff
+            'T_eff_peak_gap': 0.5,
+            # Minimum distance, in AA, between the peak and the second peak of log L
+            'T_eff_peak_distance': 1500,
+
             'log_g': [ 0.0, 5.0 ],
             'log_g_dist': [ 'normal', 1.5, 2.5 ],
             'log_g_scale': 0.1,
@@ -243,6 +261,8 @@ class TempFitConfig(Config):
             'rv': [ -750, 750 ],
             'rv_scale': 1.0,
             'rv_step': 20,
+            'RV_peak_gap': 0.5,
+            'RV_peak_distance': 200,
 
             'resampler': 'interp',              # Resampler to use for resampling model grid
         }

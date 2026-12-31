@@ -623,16 +623,11 @@ class TempFitStep(PipelineStep):
         #     context.state.tempfit_state.params_0 = context.state.tempfit_state.params_guess
 
         # Limit the rv range around the best guess
-        # TODO: bring out this parameter to config
-        #       50 km/s is a good choice for PFS
         if context.state.tempfit_state.rv_guess is not None:
-            rv_min = context.state.tempfit_state.rv_guess - 50
-            rv_max = context.state.tempfit_state.rv_guess + 50
-            if context.state.tempfit_state.rv_bounds is not None and context.state.tempfit_state.rv_bounds[0] is not None:
-                rv_min = max(rv_min, context.state.tempfit_state.rv_bounds[0])
-            if context.state.tempfit_state.rv_bounds is not None and context.state.tempfit_state.rv_bounds[1] is not None:
-                rv_max = min(rv_max, context.state.tempfit_state.rv_bounds[1])
-            context.state.tempfit_state.rv_bounds = (rv_min, rv_max)
+            context.state.tempfit_state.rv_bounds = self.__limit_bounds(
+                context.state.tempfit_state.rv_bounds,
+                context.state.tempfit_state.rv_guess,
+                context.config.tempfit.RV_guess_bounds)
 
             self.__update_wave_mask(context, context.state.tempfit_state.rv_guess)
 
@@ -653,14 +648,29 @@ class TempFitStep(PipelineStep):
 
             context.state.tempfit_state.params_0['T_eff'] = T_eff_guess
 
-            # # Set some reasonable bounds if the guessed value is good
-            # # TODO: bring out slack values as parameter
-            # if good:
-            #     context.state.tempfit_state.params_bounds['T_eff'] = (T_eff_guess - 250, T_eff_guess + 250)
+            # Limit the T_eff range around the best guess, if the guessed value is good
+            if good:
+                context.state.tempfit_state.params_bounds['T_eff'] = self.__limit_bounds(
+                    context.state.tempfit_state.params_bounds['T_eff'],
+                    T_eff_guess,
+                    context.config.tempfit.T_eff_guess_bounds)
 
             # # Do not go too low in temperature
             # # TODO: check if this works well for M dwarfs
             # context.state.tempfit_state.params_0['T_eff'] = min(4250, T_eff_guess)
+
+    def __limit_bounds(self, bounds, guess, guess_bounds):
+        # Limit the bounds of a parameter to `guess_bounds`, which are relative to the initial guess.
+        if guess_bounds is None:
+            return bounds
+
+        lower, upper = guess + guess_bounds[0], guess + guess_bounds[1]
+        if bounds is not None and bounds[0] is not None:
+            lower = max(lower, bounds[0])
+        if bounds is not None and bounds[1] is not None:
+            upper = min(upper, bounds[1])
+
+        return (lower, upper)
 
     def __update_wave_mask(self, context, rv):
         # Update the masks to match the best guess RV
