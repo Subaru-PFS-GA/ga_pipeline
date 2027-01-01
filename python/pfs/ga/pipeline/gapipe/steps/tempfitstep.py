@@ -162,6 +162,9 @@ class TempFitStep(PipelineStep):
 
             # Set the figure output file format and destination
             trace.copy_figure_output(context.trace)
+
+            # Set the ranges of the corner plot
+            trace.param_ranges = context.trace.PARAM_RANGES
         else:
             trace = None
 

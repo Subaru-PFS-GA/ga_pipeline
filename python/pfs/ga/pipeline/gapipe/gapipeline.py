@@ -11,6 +11,7 @@ from pfs.ga.pfsspec.survey.repo import Repo, FileSystemRepo
 from pfs.ga.pfsspec.survey.pfs import PfsStellarSpectrum
 from pfs.ga.pfsspec.survey.pfs.io import PfsSpectrumReader
 from pfs.ga.pfsspec.survey.pfs.utils import merge_observations
+from pfs.ga.pfsspec.stellar.tempfit import TempFitFlag
 
 from ..constants import Constants
 from ..util import Timer
@@ -1014,21 +1015,34 @@ class GAPipeline(Pipeline):
 
     def append_spectrum_params(self, spectrum, tempfit_results):
         """
-        Append the best fit RV and template parameters to the spectrum. The names and values of the
-        parameters are the ones used by the model grid.
+        Append the best fit RV and template parameters, and the flags of the fit to the spectrum. In
+        addition to the parameters used by the model grid, the ones calculated from them are also included.
         """
 
-        spectrum.params_fit = { **tempfit_results.params_fit, 'v_los': tempfit_results.rv_fit }
+        spectrum.params_fit = {
+            **tempfit_results.params_fit,
+            **tempfit_results.params_conv,
+            'v_los': tempfit_results.rv_fit
+        }
 
         # Parameters with a fixed value have no error
         spectrum.params_err = {
             **{ p: tempfit_results.params_err[p] for p in tempfit_results.params_free },
+            **{ p: err for p, err in tempfit_results.params_conv_err.items() if err != 0 },
             'v_los': tempfit_results.rv_err
         }
 
+        spectrum.fit_flags = TempFitFlag.get_names(tempfit_results.flags)
+        params_flags = {
+            **tempfit_results.params_flags,
+            **tempfit_results.params_conv_flags,
+            'v_los': tempfit_results.rv_flags
+        }
+        spectrum.params_flags = { p: TempFitFlag.get_names(f) for p, f in params_flags.items() }
+
     def append_spectra_params(self, spectra, tempfit_results):
         """
-        Append the best fit RV and template parameters to each spectrum.
+        Append the best fit RV and template parameters, and the flags of the fit to each spectrum.
         """
 
         for arm in spectra:

@@ -7,6 +7,20 @@ from pfs.ga.pfsspec.core import Trace, SpectrumTrace
 from ..common import PipelineTrace
 
 class GAPipelineTrace(PipelineTrace, SpectrumTrace):
+
+    # Ranges of the parameters on the corner plot, either a fixed range as a tuple, the half width of a
+    # window around the best fit value, or None for the entire range allowed in the fit. These are the same
+    # for all stars, so the size of the ellipses shows how good the fit is.
+    PARAM_RANGES = {
+        'M_H': (-5.0, 0.5),
+        'T_eff': 250.0,
+        'log_g': (0.0, 5.0),
+        'a_M': (-0.8, 1.2),
+        'C': (-0.4, 0.4),
+        'ebv': None,
+        'v_los': 10.0,
+    }
+
     def __init__(self,
                  figdir='.',
                  logdir='.',
