@@ -763,6 +763,9 @@ class TempFitStep(PipelineStep):
             apply_correction=False
         )
 
+        # Append the best fit parameters to the spectra
+        context.pipeline.append_spectra_params(context.state.tempfit_spectra, context.state.tempfit_results)
+
         # Append extra mask flags based on the configuration
         context.pipeline.add_spectra_extra_mask_flags(context.state.tempfit_spectra, context.config.tempfit.mask_flags_extra)
 

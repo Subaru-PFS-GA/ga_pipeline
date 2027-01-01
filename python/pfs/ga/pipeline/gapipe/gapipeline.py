@@ -1012,6 +1012,30 @@ class GAPipeline(Pipeline):
                         mask_flags=mask_flags
                     )
 
+    def append_spectrum_params(self, spectrum, tempfit_results):
+        """
+        Append the best fit RV and template parameters to the spectrum. The names and values of the
+        parameters are the ones used by the model grid.
+        """
+
+        spectrum.params_fit = { **tempfit_results.params_fit, 'v_los': tempfit_results.rv_fit }
+
+        # Parameters with a fixed value have no error
+        spectrum.params_err = {
+            **{ p: tempfit_results.params_err[p] for p in tempfit_results.params_free },
+            'v_los': tempfit_results.rv_err
+        }
+
+    def append_spectra_params(self, spectra, tempfit_results):
+        """
+        Append the best fit RV and template parameters to each spectrum.
+        """
+
+        for arm in spectra:
+            for s in spectra[arm]:
+                if s is not None:
+                    self.append_spectrum_params(s, tempfit_results)
+
     def update_spectra_metadata(self, spectra, observations):
         # Update metadata from the config, which is generated based on the obs log
         count = 0

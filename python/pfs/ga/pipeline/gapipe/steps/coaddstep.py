@@ -176,6 +176,8 @@ class CoaddStep(PipelineStep):
                         context.state.tempfit_results.rv_err
                     )
 
+        context.pipeline.append_spectra_params(coadd_spectra, context.state.tempfit_results)
+
         # Set the new mask bits of the temp-fitted spectra. The two bits are:
         # - pixels excluded from template fitting
         # - pixels where the flux model cannot be trusted
@@ -282,6 +284,8 @@ class CoaddStep(PipelineStep):
             context.state.tempfit_results.rv_fit,
             context.state.tempfit_results.rv_err
         )
+
+        context.pipeline.append_spectrum_params(merged_spectrum, context.state.tempfit_results)
 
         # # Figure out the mask bits
         # mask_bits_tempfit_exclude = 0

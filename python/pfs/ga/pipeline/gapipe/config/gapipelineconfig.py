@@ -197,6 +197,7 @@ class GAPipelineConfig(RepoConfig):
                     apply_flux_corr=True,
                     match_flux='spectrum',
                     normalize_cont=False,
+                    print_params=True,
                     auto_limits=True
                 ),
                 'pfsGA-tempfit-residuals-{id}': dict(
@@ -207,6 +208,7 @@ class GAPipelineConfig(RepoConfig):
                     apply_flux_corr=True,
                     match_flux='template',              # Residuals in physical units
                     normalize_cont=False,
+                    print_params=True,
                     auto_limits=True
                 ),
             },
@@ -219,6 +221,7 @@ class GAPipelineConfig(RepoConfig):
                     plot_mask=True,
                     apply_flux_corr=False,
                     normalize_cont=False,
+                    print_params=True,
                     auto_limits=True
                 ),
                 'pfsGA-coadd-residuals-{id}': dict(
@@ -228,6 +231,7 @@ class GAPipelineConfig(RepoConfig):
                     plot_flux_residual=True,
                     apply_flux_corr=False,
                     normalize_cont=False,
+                    print_params=True,
                     auto_limits=True
                 ),
             },
@@ -240,6 +244,7 @@ class GAPipelineConfig(RepoConfig):
                     plot_mask=True,
                     apply_flux_corr=False,
                     normalize_cont=False,
+                    print_params=True,
                     auto_limits=True
                 ),
                 'pfsGA-merged-residuals-{id}': dict(
@@ -249,6 +254,7 @@ class GAPipelineConfig(RepoConfig):
                     plot_flux_residual=True,
                     apply_flux_corr=False,
                     normalize_cont=False,
+                    print_params=True,
                     auto_limits=True
                 ),
             },
